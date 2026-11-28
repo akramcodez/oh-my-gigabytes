@@ -94,6 +94,10 @@ pub(crate) fn apple_cache(name: &str) -> bool {
 /// Smallest build output or application cache worth suggesting.
 const SUGGEST_MIN_BYTES: i64 = 50 << 20;
 
+/// Smallest application data folder worth listing. Such folders hold the user's own settings and
+/// files, so they are listed only and never added to OMG Trash by a scan.
+const APP_DATA_MIN_BYTES: i64 = 1 << 30;
+
 /// Fixed default location of a directory-root discovery, honouring the tool's own absolute
 /// environment override where it has one.
 pub fn discovery_root(kind: &str, home: &std::path::Path) -> Option<std::path::PathBuf> {

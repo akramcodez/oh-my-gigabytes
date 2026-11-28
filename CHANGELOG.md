@@ -2,6 +2,10 @@
 
 Notable changes to OMG (Oh My Gigabytes). Every release is a development preview; full notes are on the [releases page](https://github.com/akramcodez/oh-my-gigabytes/releases).
 
+## Unreleased
+
+- **Application data is listed, not suggested.** An application's folder unchanged for 5 months is now listed in Findings only from 1 GB (was 50 MB), and a scan no longer adds it to OMG Trash. It holds the application's own settings and files, so it is deleted only if you add it yourself. Folders a scan added with an earlier version leave OMG Trash on the next scan that adds suggestions; ones you added yourself stay. `omg clean` no longer accepts the `unused_apps` category.
+
 ## 0.2.0 (2026-11-27)
 
 - **Docker build cache with several items.** Cleaning two or more build cache records failed with `Docker refused (400)` for each, because the engine accepts only one id per prune request. Each record is now pruned on its own, and an engine refusal shows Docker's reason.

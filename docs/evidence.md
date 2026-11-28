@@ -2,6 +2,21 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Application data listed only (2026-11-28)
+
+Owner decision: an application's own folder holds its settings, sign-ins and offline files, so a scan must not add it to OMG Trash, and only big ones are worth listing. Changes:
+
+- `unused_app_data` lists a folder only from `APP_DATA_MIN_BYTES` (1 GiB allocated, was the shared 50 MB `SUGGEST_MIN_BYTES`). Every other condition is unchanged: unchanged for 150 days, nothing protected inside, not a system name, not overlapping a known cache or toolchain. Toolchains, app caches and build output keep 50 MB.
+- `unused_apps` left `cleanup::SUGGESTED_CATEGORIES`, so `Index::suggest` never adds application data, and `omg clean --category unused_apps` is refused like any other listed-only category. Rows a scan added before stay `source='auto'` and are dropped by the existing "no longer suggested" step of the next `suggest`; rows the user added stay.
+- Adding the folder by hand still works on every platform: `verdict` gives it the application data warning and the confirmed plan deletes it. Auto delete still needs `include_risky` for it (`one_at_a_time`).
+- Rule `dev.unused.app-data` revision 2: explanation and warnings say 1 GB and "listed only".
+
+Tests: `apps_untouched_for_five_months_are_listed_from_1_gib_never_suggested_and_deletable_by_hand` (`tests/cleanup.rs`, Linux and macOS) writes real data (the floor counts allocated bytes, which a sparse file lacks): three folders just over 1 GiB (old, recent, old with a database) and three of 60 MB (old, `Trash`, hidden). It checks that nothing is suggested, that Findings lists only the old 1 GiB folder, and that a hand-added plan with a build folder deletes both with the warning. Against main's source it fails: the old 1 GiB and the old 60 MB folders were suggested. `appdata_is_listed_from_1_gib_but_only_toolchains_are_suggested_and_both_are_deletable` (`tests/windows.rs`) checks the same under `AppData\Local`, with an unused `.rustup` still suggested.
+
+Environment: macOS 27.2.1 (Darwin 27.2.0), Apple silicon, APFS, Rust 1.95.0, Node 22, `TMPDIR` canonical, `OMG_REQUIRE_DISK_IMAGES=1`. Verification: `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` in both builds; `cargo test --workspace --locked`, all passed (`tests/cleanup.rs` 64); `cargo test --workspace --no-default-features --locked --no-fail-fast`, all tracked targets passed; `python3 -m unittest discover -s tests -p 'test_*.py'` OK (3 skipped); `node --test packages/oh-my-gigabytes/test/release.test.js` 21 passed.
+
+Not passed yet: the Linux and Windows legs, including the rewritten `tests/windows.rs` test, were not run locally; they run in CI.
+
 ## Auto delete status, doctor and missing jobs; 0.1.0 known issues (2026-11-26)
 
 - **Per item.** `omg auto-delete status --items` prints each item in OMG Trash with its `Standing` (`due`, `waiting` with the time it becomes due, `held`, `needs_permission`, `changed`, `unknown`) and a sentence. `Preview::standings` gives the interface a tag per row while auto delete is on: next run, in N days, kept, left for you, changed, not fully scanned.
@@ -217,7 +232,7 @@ Not passed yet: a real Docker engine on any platform (no Docker was running on t
 
 ## Unused applications and toolchains (2026-11-08)
 
-Requested by the owner after a Windows scan where `AppData` held 45 GiB of 62 GiB and `.rustup` 6 GiB. Two discoveries, on Linux, macOS and Windows, feed `Index::suggest` (categories `unused_apps`, `unused_toolchains`); listing authorizes nothing and every item still goes through a confirmed plan.
+Requested by the owner after a Windows scan where `AppData` held 45 GiB of 62 GiB and `.rustup` 6 GiB. Two discoveries, on Linux, macOS and Windows, fed `Index::suggest` (categories `unused_apps`, `unused_toolchains`; since 2026-11-28 only `unused_toolchains`, see "Application data listed only"); listing authorizes nothing and every item still goes through a confirmed plan.
 
 - `unused_app_data`: a direct subfolder of `%USERPROFILE%\AppData\{Local,LocalLow,Roaming}` (plus `LOCALAPPDATA`/`APPDATA`), `~/Library/Application Support`, or `~/.local/share`, `~/.config`, `~/.cache` (plus the XDG overrides); 50 MB or more; newest modification time in the subtree older than 150 days; no unreadable part; `dir_totals.protected = 0`, so a folder with a database, key or other protected item is never suggested (docs/safety.md, "Databases: deny parent removal that contains them"); not hidden, not `com.apple.*`, not a system/desktop/VM name (`Microsoft`, `Packages`, `Programs`, `Temp`, `Docker`, `wsl`, `Trash`, `keyrings`, `flatpak`, `containers`, `omg`, ...); and not overlapping a known cache, a toolchain or the AI tool's folders. At deletion it stays `Kind::Plain` (every descendant checked) and carries a warning that the app's settings and sign-ins go with it.
 - `unused_toolchain`: `.rustup` (with `.cargo`), nvm (with `.npm`), pyenv, SDKMAN! (with `.gradle`, `.m2`), the Android SDK (with `.gradle`, `.android`), at the default location and any absolute override; 50 MB or more; it and its related folders unchanged for 150 days; and no folder named `target`, `node_modules`, `__pycache__`/`.venv`/`venv` or `build`/`.gradle` anywhere in the scan changed in that time. Toolchains are cache roots at deletion.
