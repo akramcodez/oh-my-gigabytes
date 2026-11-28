@@ -497,21 +497,35 @@ mod deletion {
             .unwrap();
     }
 
+    fn write_big(path: &Path, bytes: usize) {
+        use std::io::Write;
+        let mut file = fs::File::create(path).unwrap();
+        let chunk = vec![7u8; 1 << 20];
+        for _ in 0..bytes.div_ceil(chunk.len()) {
+            file.write_all(&chunk).unwrap();
+        }
+    }
+
     #[test]
-    fn appdata_and_toolchains_unused_for_five_months_are_suggested_and_deletable() {
+    fn appdata_is_listed_from_1_gib_but_only_toolchains_are_suggested_and_both_are_deletable() {
         let Some(home) = sandbox() else { return };
         let h = home.path();
         let local = h.join("AppData").join("Local");
-        let big = vec![7u8; 51 << 20];
-        for app in ["OldApp", "RecentApp", "Microsoft", "DatabaseApp"] {
+        let over_app_floor = (1 << 30) + (1 << 20);
+        for app in ["OldApp", "RecentApp", "DatabaseApp"] {
             fs::create_dir_all(local.join(app)).unwrap();
-            fs::write(local.join(app).join("blob"), &big).unwrap();
+            write_big(&local.join(app).join("blob"), over_app_floor);
+        }
+        let mid = vec![7u8; 60 << 20];
+        for app in ["MidApp", "Microsoft"] {
+            fs::create_dir_all(local.join(app)).unwrap();
+            fs::write(local.join(app).join("blob"), &mid).unwrap();
         }
         fs::write(local.join("DatabaseApp").join("state.sqlite"), b"x").unwrap();
         fs::create_dir_all(h.join(".rustup").join("toolchains")).unwrap();
-        fs::write(h.join(".rustup").join("toolchains").join("lib"), &big).unwrap();
+        fs::write(h.join(".rustup").join("toolchains").join("lib"), &mid).unwrap();
         let past = std::time::SystemTime::now() - std::time::Duration::from_secs(200 * 86_400);
-        for old in ["OldApp", "Microsoft", "DatabaseApp"] {
+        for old in ["OldApp", "MidApp", "Microsoft", "DatabaseApp"] {
             age(&local.join(old), past);
         }
         age(&h.join(".rustup"), past);
@@ -519,23 +533,35 @@ mod deletion {
         let mut index = Index::open(state.path()).unwrap();
         scan(&mut index, h);
         index.suggest(h).unwrap();
-        let mut listed: Vec<Vec<u8>> = index
+        let listed: Vec<Vec<u8>> = index
             .marked()
             .unwrap()
             .into_iter()
             .map(|m| m.path)
             .collect();
-        listed.sort();
         assert_eq!(
             listed,
-            vec![b".rustup".to_vec(), b"AppData/Local/OldApp".to_vec()],
-            "recent apps, system folders and folders with a database inside are never suggested"
+            vec![b".rustup".to_vec()],
+            "application data is never added to OMG Trash by a scan"
         );
+        let apps: Vec<Vec<u8>> = index
+            .findings_in(1000, 0, false, h)
+            .unwrap()
+            .into_iter()
+            .filter(|f| f.rule.discovery == "unused_app_data")
+            .map(|f| f.entry.path)
+            .collect();
+        assert_eq!(
+            apps,
+            vec![b"AppData/Local/OldApp".to_vec()],
+            "small, recent and system folders and folders with a database inside are not listed"
+        );
+        index.mark(b"AppData/Local/OldApp", 1, h).unwrap();
         let id = id_of(&index, b"AppData/Local/OldApp");
         let report = delete(&mut index, &[id], h);
         assert_eq!(report.deleted.len(), 1, "{report:?}");
         assert!(!local.join("OldApp").exists());
-        for kept in ["RecentApp", "Microsoft", "DatabaseApp"] {
+        for kept in ["RecentApp", "MidApp", "Microsoft", "DatabaseApp"] {
             assert!(local.join(kept).exists(), "{kept} must stay");
         }
     }

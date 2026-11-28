@@ -161,14 +161,13 @@ pub struct DeletePlan {
 
 /// Finding categories whose owner can recreate them or does not need them: scans suggest them and
 /// `omg clean` may select them. Large files and downloaded models are never among them.
-pub const SUGGESTED_CATEGORIES: [&str; 9] = [
+pub const SUGGESTED_CATEGORIES: [&str; 8] = [
     "package_caches",
     "build_artifacts",
     "app_caches",
     "old_tool_versions",
     "session_history",
     "unused_clones",
-    "unused_apps",
     "unused_toolchains",
     "logs_and_temp",
 ];

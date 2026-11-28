@@ -1983,48 +1983,74 @@ fn five_months_and_more_ago() -> std::time::SystemTime {
 }
 const OVER_FLOOR: usize = 51 << 20;
 
+/// Real data: the app data floor counts allocated bytes, which a sparse file does not have.
+fn write_big(path: &Path, bytes: usize) {
+    use std::io::Write;
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut file = fs::File::create(path).unwrap();
+    let chunk = vec![7u8; 1 << 20];
+    for _ in 0..bytes.div_ceil(chunk.len()) {
+        file.write_all(&chunk).unwrap();
+    }
+}
+const OVER_APP_FLOOR: usize = (1 << 30) + (1 << 20);
+
 #[test]
-fn apps_untouched_for_five_months_are_suggested_with_a_warning_and_can_be_deleted() {
+fn apps_untouched_for_five_months_are_listed_from_1_gib_never_suggested_and_deletable_by_hand() {
     let (home, state) = setup();
     let h = home.path();
     let area = app_area(h);
-    for app in ["OldApp", "RecentApp", "DatabaseApp", "Trash", ".hidden-app"] {
-        write_bytes(&area.join(app).join("data/blob"), OVER_FLOOR);
+    for app in ["OldApp", "RecentApp", "DatabaseApp"] {
+        write_big(&area.join(app).join("data/blob"), OVER_APP_FLOOR);
+    }
+    for app in ["MidApp", "Trash", ".hidden-app"] {
+        write_bytes(&area.join(app).join("data/blob"), 60 << 20);
     }
     write_bytes(&area.join("DatabaseApp/state.sqlite"), 100);
-    write_bytes(&area.join("SmallApp/settings"), 100);
-    for app in ["OldApp", "DatabaseApp", "SmallApp", "Trash", ".hidden-app"] {
+    for app in ["OldApp", "DatabaseApp", "MidApp", "Trash", ".hidden-app"] {
         age(&area.join(app), five_months_and_more_ago());
     }
     let mut index = Index::open(state.path()).unwrap();
     scan(&mut index, h);
     index.suggest(h).unwrap();
     let old = relative(h, &area.join("OldApp"));
-    assert_eq!(
-        suggested(&index),
-        vec![old.clone()],
-        "only the big, untouched app folder without protected items is suggested"
-    );
-    let item = index.marked().unwrap().remove(0);
     assert!(
-        item.warning
-            .as_deref()
-            .is_some_and(|w| w.contains("application's own data")),
-        "{:?}",
-        item.warning
+        suggested(&index).is_empty(),
+        "application data is never added to OMG Trash by a scan: {:?}",
+        suggested(&index)
+    );
+    let listed: Vec<Vec<u8>> = index
+        .findings_in(1000, 0, false, h)
+        .unwrap()
+        .into_iter()
+        .filter(|f| f.rule.discovery == "unused_app_data")
+        .map(|f| f.entry.path)
+        .collect();
+    assert_eq!(
+        listed,
+        vec![old.clone()],
+        "only the untouched app folder of 1 GiB or more without protected items is listed"
     );
     assert!(
         h.join(platform_path(&old)).exists(),
         "listing never deletes"
     );
-    // Together with anything else, an application's data goes in the same confirmed plan.
+    // Added by hand, together with anything else, it goes in the same confirmed plan.
     write_bytes(&h.join("rusty/Cargo.toml"), 10);
     write_bytes(&h.join("rusty/target/debug/app"), 60 << 20);
-    index.unmark(item.id).unwrap();
     scan(&mut index, h);
     index.mark(&old, 1, h).unwrap();
     index.mark(b"rusty/target", 1, h).unwrap();
-    let ids: Vec<i64> = index.marked().unwrap().iter().map(|m| m.id).collect();
+    let marked = index.marked().unwrap();
+    let app = marked.iter().find(|m| m.path == old).unwrap();
+    assert!(
+        app.warning
+            .as_deref()
+            .is_some_and(|w| w.contains("application's own data")),
+        "{:?}",
+        app.warning
+    );
+    let ids: Vec<i64> = marked.iter().map(|m| m.id).collect();
     let both = index.prepare_delete(&ids, h).unwrap();
     assert_eq!(both.items.len(), 2, "{:?}", both.denied);
     assert!(both.denied.is_empty(), "{:?}", both.denied);
@@ -2039,13 +2065,7 @@ fn apps_untouched_for_five_months_are_suggested_with_a_warning_and_can_be_delete
         .unwrap();
     assert!(!area.join("OldApp").exists());
     assert!(!h.join("rusty/target").exists());
-    for kept in [
-        "RecentApp",
-        "DatabaseApp",
-        "SmallApp",
-        "Trash",
-        ".hidden-app",
-    ] {
+    for kept in ["RecentApp", "DatabaseApp", "MidApp", "Trash", ".hidden-app"] {
         assert!(area.join(kept).exists(), "{kept} must stay");
     }
 }

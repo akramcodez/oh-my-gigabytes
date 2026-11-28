@@ -95,7 +95,7 @@ const FINDS: { title: string; tag: string; body: string; note?: string }[] = [
   {
     title: "Unused app data",
     tag: "unused_apps",
-    body: "Application data folders of 50 MB or more with nothing changed for 5 months. Never one with a database or key inside.",
+    body: "Application data folders of 1 GB or more with nothing changed for 5 months, listed only: never added to OMG Trash for you, and never one with a database or key inside.",
     note: "settings and sign-ins go with it",
   },
   {

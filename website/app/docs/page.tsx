@@ -294,7 +294,7 @@ const CATEGORIES: [string, string, boolean][] = [
   ["old_tool_versions", "Older versions of tools and editor extensions that a newer version replaced.", true],
   ["session_history", "Old chat and session logs of AI coding tools.", true],
   ["unused_clones", "Git clones untouched for 30 days that have nothing that is not already on the remote.", true],
-  ["unused_apps", "Application data folders unchanged for about five months.", true],
+  ["unused_apps", "Application data folders of 1 GB or more unchanged for about five months. Listed, never suggested.", false],
   ["unused_toolchains", "Whole toolchains (rustup, nvm, pyenv, SDKMAN!, Android SDK) unused for about five months.", true],
   ["logs_and_temp", "Old logs, temporary files and crash dumps.", true],
   ["developer_data", "Simulators, emulators, SDKs, Go modules, conda environments. Listed, never suggested.", false],

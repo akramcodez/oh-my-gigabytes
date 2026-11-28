@@ -186,9 +186,9 @@ impl Index {
         }
         Ok(out)
     }
-    /// Applications' own folders in the per-user data areas, 50 MB or larger, not changed for
-    /// `UNUSED_DAYS`, with nothing protected inside (a database or credential inside means the
-    /// folder is not suggested at all). Folders that hold or sit in a known cache or toolchain are
+    /// Applications' own folders in the per-user data areas, `APP_DATA_MIN_BYTES` or larger, not
+    /// changed for `UNUSED_DAYS`, with nothing protected inside (a database or credential inside
+    /// means the folder is not listed at all). Folders that hold or sit in a known cache or toolchain are
     /// left to those rules.
     pub(crate) fn unused_app_data(
         &self,
@@ -217,7 +217,7 @@ impl Index {
             if parent.is_empty() {
                 continue;
             }
-            let rows = statement.query_map(params![scan, parent, SUGGEST_MIN_BYTES], |r| {
+            let rows = statement.query_map(params![scan, parent, APP_DATA_MIN_BYTES], |r| {
                 Ok((
                     r.get::<_, Vec<u8>>(0)?,
                     r.get::<_, Option<i64>>(1)?,
