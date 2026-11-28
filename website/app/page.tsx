@@ -218,7 +218,7 @@ const RULES = [
   "Protection rules run separately from the finding catalog. A catalog rule can only explain, never grant a delete.",
   "Every delete is a plan you confirm. Before removing each item omg checks it is still the same file, and skips it if not.",
   "Whole projects and an app's data are deleted only after you confirm them in the interface, never by omg clean.",
-  "Auto delete is off until you turn it on. It takes only items that waited the whole period in OMG Trash without changing, runs on mains power by default, needs a second permission for repositories, app data and toolchains, and stops the moment you turn it off.",
+  "Auto delete is off until you turn it on. It takes only items that waited the whole period in OMG Trash without changing, runs on mains power by default, needs a second permission for repositories, app data, toolchains, models and old downloads, and stops the moment you turn it off.",
   "No telemetry. Notifications and default diagnostics never contain paths or file names.",
   "The npm package runs no install scripts and downloads nothing. Every launch re-verifies the binary against an Ed25519-signed manifest.",
 ];

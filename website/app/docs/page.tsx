@@ -196,7 +196,7 @@ const GROUPS: Group[] = [
         example: "omg auto-delete on --every 7",
         options: [
           ["--every DAYS", "How long an item must wait in OMG Trash: 1, 7, 30 or 180 days (default 7)."],
-          ["--include-risky", "Also allow whole repositories, application data and toolchains. Off by default."],
+          ["--include-risky", "Also allow whole repositories, application data, toolchains, models, SDKs and old downloads. Off by default."],
           ["--allow-battery", "Run on battery power too. By default it waits for mains power."],
         ],
       },

@@ -23,7 +23,7 @@ const KEY: &str = "auto_delete";
 pub struct Settings {
     pub enabled: bool,
     pub period_days: u32,
-    /// Whole repositories, application data and toolchains are included too.
+    /// Whole repositories, application data, toolchains, models, SDKs and old downloads are included too.
     pub include_risky: bool,
     /// Runs wait while a battery is discharging.
     pub plugged_in_only: bool,
@@ -73,7 +73,7 @@ pub enum Standing {
     Waiting(i64),
     /// The user keeps it out of automatic runs.
     Held,
-    /// Repositories, application data and toolchains need the wider permission.
+    /// Repositories, application data, toolchains, models, SDKs and old downloads need the wider permission.
     NeedsPermission,
     /// It changed after it was added (newer files or much bigger); it starts waiting again.
     Changed(String),
@@ -228,7 +228,7 @@ impl Index {
         Ok(settings)
     }
     /// Changes that need no new permission: a different period, or the battery rule. Widening to
-    /// repositories, application data and toolchains goes through `grant_auto_delete`.
+    /// repositories, application data, toolchains, models, SDKs and old downloads goes through `grant_auto_delete`.
     pub fn tune_auto_delete(
         &self,
         period_days: Option<u32>,
@@ -260,12 +260,15 @@ impl Index {
         Ok(())
     }
     /// Paths of findings that need the wider permission beyond whole repositories and application
-    /// data, which `one_at_a_time` decides: toolchains.
+    /// data, which `one_at_a_time` decides: toolchains, downloads, copies, models and developer data.
     fn toolchain_paths(&self, home: &Path) -> Result<Vec<Vec<u8>>> {
         Ok(self
             .findings_in(1000, 0, false, home)?
             .into_iter()
-            .filter(|f| f.rule.category == "unused_toolchains")
+            .filter(|f| {
+                f.rule.category == "unused_toolchains"
+                    || super::AGED_CATEGORIES.contains(&f.rule.category.as_str())
+            })
             .map(|f| f.entry.path)
             .collect())
     }
