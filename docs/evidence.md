@@ -2,6 +2,17 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Standard home folders refused on Windows and Linux (2026-11-28)
+
+Found while checking the released 0.2.0 by hand on the owner's Windows 11 PC and WSL2: in Browse, `d` on `~\AppData` or `~\Documents` (Windows) and `~/.config` or `~/Documents` (Linux) offered "Yes, delete permanently" with no warning, and in a throwaway profile "Yes" removed the whole `AppData` folder, including app settings and a browser cookie database. Only macOS refused standard folders (`standard_mac_folder`).
+
+- `cleanup::target_checks` now refuses the folder itself on every platform, from a per-platform `STANDARD_FOLDERS` list compared after `policy::folded` (case-insensitive, components joined with `/`). Windows: `AppData`, `AppData\Local`, `AppData\LocalLow`, `AppData\Roaming`, `AppData\Local\{Microsoft,Packages,Programs,Temp}`, `AppData\Roaming\Microsoft`, `Desktop`, `Documents`, `Downloads`, `Music`, `Pictures`, `Videos`, `Favorites`, `Contacts`, `Links`, `Saved Games`, `Searches`, `3D Objects`, `OneDrive`. Linux: `.cache`, `.config`, `.local`, `.local/{bin,share,state}`, `Desktop`, `Documents`, `Downloads`, `Music`, `Pictures`, `Public`, `Templates`, `Videos`. The macOS list is unchanged. What is inside each folder is judged as before, so caches, app data folders and files inside them are still offered.
+- The refusal reads "a standard Windows folder; choose what is inside it instead" (Linux: "a standard home folder"; macOS unchanged). Because `gate` uses the same check, Browse shows the folder with a lock and `d` or space refuses it before any question.
+
+Verified on WSL2 (Ubuntu 24.04.3, kernel 5.15.167.4, ext4, Rust 1.95.0): `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` and with `--no-default-features`; `cargo test --workspace --locked` and `--no-default-features`, all pass (`tests/cleanup.rs` 61); `python3 -m unittest discover -s tests -p 'test_*.py'` (8, 3 skipped on Linux). New test `standard_home_folders_are_refused_but_what_is_inside_is_judged` (Linux, `tests/cleanup.rs`) fails on the old code (".config must be refused") and passes now. On Windows 11 25H2 natively (NTFS, Rust `1.95.0-x86_64-pc-windows-gnu` with WinLibs MinGW copied to a path without spaces): `cargo test -p omg-core --test windows --locked`, 18 passed, including the new `standard_windows_folders_are_refused_but_what_is_inside_is_judged`; the ConPTY tests with the new debug `omg.exe`, 3 of 3. Through the interface in throwaway homes (PTY and ConPTY): `AppData`, `Documents` and `.config` show a lock in Browse, `d` gives the refusal and nothing is deleted.
+
+Not verified: the macOS build of this change outside CI; localized or redirected folders (a Documents folder moved elsewhere, XDG user directories with other names), which are not in the lists.
+
 ## Auto delete status, doctor and missing jobs; 0.1.0 known issues (2026-11-26)
 
 - **Per item.** `omg auto-delete status --items` prints each item in OMG Trash with its `Standing` (`due`, `waiting` with the time it becomes due, `held`, `needs_permission`, `changed`, `unknown`) and a sentence. `Preview::standings` gives the interface a tag per row while auto delete is on: next run, in N days, kept, left for you, changed, not fully scanned.

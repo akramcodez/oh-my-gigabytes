@@ -2,6 +2,10 @@
 
 Notable changes to OMG (Oh My Gigabytes). Every release is a development preview; full notes are on the [releases page](https://github.com/akramcodez/oh-my-gigabytes/releases).
 
+## Unreleased
+
+- **Standard folders are refused on Windows and Linux too.** In 0.2.0, Browse offered to delete a whole `AppData`, `Documents`, `Desktop`, `~/.config` or `~/.local/share` after one confirmation, which would remove every app's settings and sign-ins. These folders are now refused as on macOS ("a standard Windows folder; choose what is inside it instead"); what is inside them is still judged item by item.
+
 ## 0.2.0 (2026-11-27)
 
 - **Docker build cache with several items.** Cleaning two or more build cache records failed with `Docker refused (400)` for each, because the engine accepts only one id per prune request. Each record is now pruned on its own, and an engine refusal shows Docker's reason.
