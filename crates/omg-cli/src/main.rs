@@ -503,7 +503,7 @@ fn run() -> Result<()> {
     if cli.command.is_none() && !console_input() {
         bail!(
             "the interactive interface needs a Windows console, but this window passes keys through a pipe \
-             (Git Bash's default mintty window does). Run `winpty omg`, open Git Bash in Windows Terminal, \
+             (Git Bash's default mintty window does). Run `winpty omg.cmd`, open Git Bash in Windows Terminal, \
              or use PowerShell or Command Prompt. Commands such as omg status and omg scan work here."
         );
     }

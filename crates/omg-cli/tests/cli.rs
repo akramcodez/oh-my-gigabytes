@@ -876,6 +876,6 @@ fn interface_refuses_a_mintty_pipe_and_explains() {
         .unwrap();
     let stderr = String::from_utf8_lossy(&result.stderr);
     assert!(!result.status.success(), "{stderr}");
-    assert!(stderr.contains("winpty omg"), "{stderr}");
+    assert!(stderr.contains("winpty omg.cmd"), "{stderr}");
     assert!(!state.exists());
 }
