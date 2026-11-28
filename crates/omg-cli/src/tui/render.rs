@@ -127,7 +127,8 @@ pub fn render(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
     }
     if area.width < 50 || area.height < 16 {
         frame.render_widget(
-            Paragraph::new("OMG! Terminal too small: resize to at least 50×16 (q quits)."),
+            Paragraph::new("OMG! Terminal too small: resize to at least 50×16 (q quits).")
+                .wrap(Wrap { trim: true }),
             area,
         );
         return;
@@ -232,7 +233,8 @@ fn header(frame: &mut Frame<'_>, area: Rect, state: &AppState, theme: &Theme) {
             let scope = truncate_middle(&scope, (inner / 2).max(12));
             let room = inner.saturating_sub(2 + scope.chars().count() + label.width());
             let when = format!("  ·  scanned {}", ago(state.now, status.last_successful));
-            let files = format!("  ·  {} files", short_count(status.entries));
+            // `entries` counts folders too, so it is not a number of files.
+            let files = format!("  ·  {} entries", short_count(status.entries));
             let size = format!("  ·  {} indexed", bytes(status.unique_allocated));
             let (w, f, s) = (
                 when.chars().count(),
@@ -524,10 +526,12 @@ fn options_bar(frame: &mut Frame<'_>, area: Rect, state: &AppState, theme: &Them
 fn menu_overlay(frame: &mut Frame<'_>, area: Rect, menu: &Menu, theme: &Theme) {
     let width = (area.width.saturating_sub(6)).min(76);
     let inner_width = usize::from(width.saturating_sub(2)).max(1);
+    // The body is drawn one column in from each border, so wrapped lines keep the same margin.
+    let text_width = inner_width.saturating_sub(2).max(1);
     let lines: Lines = menu
         .body
         .iter()
-        .map(|(text, t)| Line::from(Span::styled(format!(" {text}"), tone(theme, *t))))
+        .map(|(text, t)| Line::from(Span::styled(text.clone(), tone(theme, *t))))
         .collect();
     // Long lines wrap. Count them with a little slack for words that move to the next line, so the
     // box is tall enough; the choices have their own rows below and can never be pushed out.
@@ -535,10 +539,10 @@ fn menu_overlay(frame: &mut Frame<'_>, area: Rect, menu: &Menu, theme: &Theme) {
         .iter()
         .map(|line| {
             let w = line.width();
-            if w <= inner_width {
+            if w <= text_width {
                 1
             } else {
-                w.div_ceil(inner_width) + 1
+                w.div_ceil(text_width) + 1
             }
         })
         .sum();
@@ -610,6 +614,11 @@ fn menu_overlay(frame: &mut Frame<'_>, area: Rect, menu: &Menu, theme: &Theme) {
         Constraint::Length(u16::try_from(choice_lines.len()).unwrap_or(u16::MAX)),
     ])
     .areas(inner);
+    let body_area = Rect {
+        x: body_area.x + 1,
+        width: body_area.width.saturating_sub(2),
+        ..body_area
+    };
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), body_area);
     frame.render_widget(Paragraph::new(choice_lines), choice_area);
 }

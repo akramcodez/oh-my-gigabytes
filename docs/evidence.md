@@ -2,6 +2,18 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Interface: small terminals, dialog margins, entry count (2026-11-28)
+
+Found by driving the released 0.2.0 interface through a PTY (WSL2) and ConPTY (Windows 11) with text snapshots of the screen:
+
+- Below 50×16 the interface shows "OMG! Terminal too small: resize to at least 50×16 (q quits)." on one line, so at 40 columns it read "resize to at le". The message now wraps.
+- In dialogs (the auto delete permission screen, the delete question), wrapped lines started at the border while the first line had a one-space margin, because the margin was a leading space in the text. The body is now drawn one column in from each border.
+- The header said "N files" for `status.entries`, which counts folders too: a home of 7 files read "19 files". It now says "N entries", the word the status line already uses.
+
+Verified on WSL2 (Ubuntu 24.04.3, ext4, Rust 1.95.0): `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` in both builds; `cargo test --workspace --locked` and `--no-default-features`, all pass; `python3 -m unittest discover -s tests -p 'test_*.py'` (8, 3 skipped). New test `wrapped_dialog_lines_keep_their_margin`; `every_view_renders_at_standard_sizes_without_an_index` now checks that "50×16" is readable at 40×10, and `small_terminals_drop_the_tagline_and_cut_lines_with_an_ellipsis` expects "entries". All three fail on the old `render.rs` and pass now. A PTY run of the debug build shows the permission screen with an even margin, the wrapped message at 40×16 and "22 entries" in the header.
+
+Not changed: at widths below about 85 columns, two Overview lines (the snapshot note and the Findings summary) still wrap to the left edge.
+
 ## Standard home folders refused on Windows and Linux (2026-11-28)
 
 Found while checking the released 0.2.0 by hand on the owner's Windows 11 PC and WSL2: in Browse, `d` on `~\AppData` or `~\Documents` (Windows) and `~/.config` or `~/Documents` (Linux) offered "Yes, delete permanently" with no warning, and in a throwaway profile "Yes" removed the whole `AppData` folder, including app settings and a browser cookie database. Only macOS refused standard folders (`standard_mac_folder`).
