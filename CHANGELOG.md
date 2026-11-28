@@ -7,6 +7,7 @@ Notable changes to OMG (Oh My Gigabytes). Every release is a development preview
 - **Application data is listed, not suggested.** An application's folder unchanged for 5 months is now listed in Findings only from 1 GB (was 50 MB), and a scan no longer adds it to OMG Trash. It holds the application's own settings and files, so it is deleted only if you add it yourself. Folders a scan added with an earlier version leave OMG Trash on the next scan that adds suggestions; ones you added yourself stay. `omg clean` no longer accepts the `unused_apps` category.
 - **Standard folders are refused on Windows and Linux too.** In 0.2.0, Browse offered to delete a whole `AppData`, `Documents`, `Desktop`, `~/.config` or `~/.local/share` after one confirmation, which would remove every app's settings and sign-ins. These folders are now refused as on macOS ("a standard Windows folder; choose what is inside it instead"); what is inside them is still judged item by item.
 - **Git Bash on Windows.** In Git Bash's default mintty window the interface started but ignored the arrow keys and printed keys such as `2` on screen. It now says so and suggests `winpty omg.cmd`, Git Bash inside Windows Terminal, or PowerShell; commands such as `omg status` and `omg scan` work there as before.
+- **Interface.** The "terminal too small" message wraps instead of being cut off, wrapped lines in dialogs keep their margin, and the header counts entries (files and folders) instead of calling them files.
 
 ## 0.2.0 (2026-11-27)
 
