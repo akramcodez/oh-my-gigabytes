@@ -2,6 +2,22 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Secret files refused (2026-11-28)
+
+Owner decision: credentials and private keys must never be deletable (S03). Probing `omg trash --add` on a scratch home showed that names without a protected folder or extension were accepted with no warning. `policy::hard_protection` now refuses, as "credential or key file":
+
+- exact folded names in `policy::SECRET_FILES` (18): `.netrc`, `_netrc`, `.pypirc`, `.yarnrc`, `.yarnrc.yml`, `.vault-token`, `.s3cfg`, `.boto`, `.htpasswd`, `credentials.json`, `credentials.toml`, `credentials.tfrc.json`, `client_secret.json`, `application_default_credentials.json`, `kaggle.json`, `id_rsa`, `id_ecdsa`, `id_ed25519`;
+- any `.env.*` name (`.env.local`, `.env.production`; `.env.example` too, on the safe side) and `gh/hosts.yml`;
+- the `.password-store` folder, and the suffixes `.p12`, `.pfx`, `.jks`, `.keystore`, `.kdbx`, `.ppk`.
+
+These are checked where the key suffixes are, not in `ALWAYS_SENSITIVE`: a `Kind::Plain` folder holding one is refused, while caches and `node_modules` whose packages ship such files stay deletable. Not covered: generic names such as `service-account.json`, and secrets under names OMG cannot recognize (content is never read).
+
+Test: `known_secret_files_and_key_stores_are_protected` (`tests/policy.rs`) lists 26 protected paths and four ordinary ones (`id_rsa.pub`, a `hosts.yml` outside `gh`, `service-account.json`, `credentials.txt.bak`), and checks the new names are not `always_sensitive`. It fails on main's source. A re-run of the `trash --add` probe refuses every file it accepted before except `service-account.json`.
+
+Environment: macOS 27.2.1 (Darwin 27.2.0), Apple silicon, APFS, Rust 1.95.0, Node 22, `TMPDIR` canonical, `OMG_REQUIRE_DISK_IMAGES=1`. Verification: `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` in both builds; `cargo test --workspace --locked --no-fail-fast` 196 passed; `cargo test --workspace --no-default-features --locked --no-fail-fast`, all tracked targets passed; `python3 -m unittest discover -s tests -p 'test_*.py'` OK (3 skipped); `node --test packages/oh-my-gigabytes/test/release.test.js` 21 passed.
+
+Not passed yet: the Linux and Windows legs were not run locally; they run in CI.
+
 ## Application data listed only (2026-11-28)
 
 Owner decision: an application's own folder holds its settings, sign-ins and offline files, so a scan must not add it to OMG Trash, and only big ones are worth listing. Changes:

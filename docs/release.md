@@ -139,7 +139,7 @@ Published: `0.2.0` (npm `latest` and GitHub Release `v0.2.0`, 2026-11-27), `0.1.
 
 Not done for `0.2.0`: the signed packages by hand on Windows and WSL2 (covered by the smoke test only), turning auto delete on and off with the real launchd, Task Scheduler or systemd, and the interface by hand on Windows.
 
-Known gap found during the checks, to fix next: secret files without a protected folder name or extension (for example `credentials.json`, `~/.npmrc`, `~/.netrc`) are not refused by `policy::hard_protection`; the `0.2.0` release notes list it under known issues.
+Gap found during the `0.2.0` checks, fixed after it: secret files without a protected folder name or extension (for example `credentials.json`, `~/.netrc`) were not refused by `policy::hard_protection`; they are now (`docs/evidence.md`, "Secret files refused"). The `0.2.0` release notes list it under known issues.
 
 ## Not passed yet
 

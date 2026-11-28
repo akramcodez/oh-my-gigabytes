@@ -87,6 +87,29 @@ pub const ALWAYS_SENSITIVE: [&str; 14] = [
     "google drive",
 ];
 
+/// Known secret files by exact folded name: tokens, passwords and private keys outside the
+/// protected folders. Checked like the key suffixes, so package trees inside caches may hold them.
+pub const SECRET_FILES: [&str; 18] = [
+    ".netrc",
+    "_netrc",
+    ".pypirc",
+    ".yarnrc",
+    ".yarnrc.yml",
+    ".vault-token",
+    ".s3cfg",
+    ".boto",
+    ".htpasswd",
+    "credentials.json",
+    "credentials.toml",
+    "credentials.tfrc.json",
+    "client_secret.json",
+    "application_default_credentials.json",
+    "kaggle.json",
+    "id_rsa",
+    "id_ecdsa",
+    "id_ed25519",
+];
+
 pub fn always_sensitive(name: &str) -> bool {
     ALWAYS_SENSITIVE.contains(&fold(name).as_str())
 }
@@ -619,6 +642,7 @@ pub fn hard_protection(root: &Path, entry: &Entry) -> Option<String> {
             "mobile documents",
             "onedrive",
             "dropbox",
+            ".password-store",
         ]
         .contains(&value.as_str())
         {
@@ -626,6 +650,10 @@ pub fn hard_protection(root: &Path, entry: &Entry) -> Option<String> {
         }
     }
     let name = fold(&relative.file_name().unwrap_or_default().to_string_lossy());
+    let gh_hosts = name == "hosts.yml" && parts.len() >= 2 && parts[parts.len() - 2] == "gh";
+    if SECRET_FILES.contains(&name.as_str()) || name.starts_with(".env.") || gh_hosts {
+        return Some("credential or key file".into());
+    }
     if [
         ".db",
         ".sqlite",
@@ -641,6 +669,12 @@ pub fn hard_protection(root: &Path, entry: &Entry) -> Option<String> {
         ".keychain-db",
         ".pem",
         ".key",
+        ".p12",
+        ".pfx",
+        ".jks",
+        ".keystore",
+        ".kdbx",
+        ".ppk",
         ".partial",
         ".part",
         ".incomplete",
