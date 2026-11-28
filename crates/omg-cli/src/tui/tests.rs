@@ -44,7 +44,12 @@ fn every_view_renders_at_standard_sizes_without_an_index() {
             assert!(text.contains("quit"), "{} at {width}x{height}", tab.name());
         }
     }
-    assert!(draw(&AppState::default(), 40, 10).contains("too small"));
+    let small = draw(&AppState::default(), 40, 10);
+    assert!(small.contains("too small"), "{small}");
+    assert!(
+        small.contains("50×16"),
+        "the size to resize to must fit: {small}"
+    );
 }
 
 #[test]
@@ -110,7 +115,7 @@ fn small_terminals_drop_the_tagline_and_cut_lines_with_an_ellipsis() {
         assert!(labels.iter().any(|l| bar.ends_with(l)), "{narrow}");
         let wide = draw(&state, 120, 30);
         assert!(wide.contains("find it · explain it · you decide"), "{wide}");
-        assert!(wide.contains("1.23M files"), "{wide}");
+        assert!(wide.contains("1.23M entries"), "{wide}");
         assert!(
             wide.contains("1 Overview") || wide.contains("● Overview"),
             "{wide}"
@@ -308,6 +313,47 @@ fn delete_confirmation_defaults_to_cancel_and_shows_warnings() {
     );
     assert!(text.contains("2. Yes, delete permanently"));
     assert!(text.contains("cannot be undone") && text.contains("Git repository"));
+}
+
+#[test]
+fn wrapped_dialog_lines_keep_their_margin() {
+    let long = "OMG will permanently delete items that have been in OMG Trash for 7 days, in the \
+                background, without asking each time, and checks each one again first.";
+    let state = AppState {
+        menu: Some(Menu {
+            title: "Allow auto delete?".into(),
+            body: vec![(long.into(), Tone::Normal)],
+            choices: vec![Choice {
+                label: "Cancel".into(),
+                key: None,
+                action: Action::CancelPlan {
+                    ids: vec![],
+                    fingerprint: String::new(),
+                },
+                tone: Tone::Normal,
+            }],
+            cursor: 0,
+            tone: Tone::Normal,
+        }),
+        ..Default::default()
+    };
+    let text = draw(&state, 100, 30);
+    let body: Vec<&str> = text
+        .lines()
+        .filter(|row| {
+            ["OMG will", "background", "checks each"]
+                .iter()
+                .any(|w| row.contains(w))
+        })
+        .collect();
+    assert!(body.len() >= 2, "the text wraps:\n{text}");
+    for row in body {
+        let inside = row.split('│').nth(1).unwrap_or_default();
+        assert!(
+            inside.starts_with(' ') && !inside.starts_with("  "),
+            "{row}"
+        );
+    }
 }
 
 #[test]
