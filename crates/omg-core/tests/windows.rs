@@ -565,6 +565,52 @@ mod deletion {
             assert!(local.join(kept).exists(), "{kept} must stay");
         }
     }
+
+    #[test]
+    fn standard_windows_folders_are_refused_but_what_is_inside_is_judged() {
+        use omg_core::cleanup::{Gate, gate};
+        let Some(home) = sandbox() else { return };
+        let h = home.path();
+        for folder in [
+            "AppData/Local/SomeApp",
+            "AppData/Roaming/Code/User",
+            "AppData/LocalLow",
+            "Documents",
+            "Desktop",
+            "projects",
+        ] {
+            fs::create_dir_all(h.join(folder)).unwrap();
+        }
+        fs::write(h.join("AppData/Roaming/Code/User/settings.json"), b"{}").unwrap();
+        fs::write(h.join("Documents/report.txt"), b"x").unwrap();
+        fs::write(h.join("projects/notes.txt"), b"x").unwrap();
+        let state = state();
+        let mut index = Index::open(state.path()).unwrap();
+        scan(&mut index, h);
+        let entries = all_entries(&index);
+        let gate_of = |path: &str| gate(h, h, entry_named(&entries, path).unwrap());
+        for path in [
+            "AppData",
+            "AppData/Local",
+            "AppData/LocalLow",
+            "AppData/Roaming",
+            "Documents",
+            "Desktop",
+        ] {
+            let Gate::Denied(reason) = gate_of(path) else {
+                panic!("{path} must be refused");
+            };
+            assert!(reason.contains("standard Windows folder"), "{reason}");
+        }
+        for path in [
+            "AppData/Local/SomeApp",
+            "AppData/Roaming/Code",
+            "Documents/report.txt",
+            "projects/notes.txt",
+        ] {
+            assert!(!matches!(gate_of(path), Gate::Denied(_)), "{path}");
+        }
+    }
 }
 
 /// The owner-only state directory (the Windows counterpart of the Unix 0700 check).

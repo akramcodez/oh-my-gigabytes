@@ -1279,6 +1279,62 @@ fn macos_standard_folders_and_app_bundles_are_refused_and_icloud_folders_warn() 
     assert!(matches!(gate_of(b"Library/Caches/tool"), Gate::Allowed));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn standard_home_folders_are_refused_but_what_is_inside_is_judged() {
+    let (home, state) = setup();
+    let h = home.path();
+    for folder in [
+        ".config/Code/User",
+        ".local/share/app",
+        ".cache/tool",
+        "Documents",
+        "projects",
+    ] {
+        fs::create_dir_all(h.join(folder)).unwrap();
+    }
+    for file in [
+        ".config/Code/User/settings.json",
+        ".cache/tool/blob",
+        "Documents/report.txt",
+        "projects/notes.txt",
+    ] {
+        fs::write(h.join(file), b"x").unwrap();
+    }
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    let entries = index.entries(1000, 0).unwrap();
+    let gate_of = |path: &[u8]| {
+        let entry = entries.iter().find(|e| e.path == path).unwrap();
+        omg_core::cleanup::gate(h, h, entry)
+    };
+    for path in [
+        b".config".as_slice(),
+        b".local",
+        b".local/share",
+        b".cache",
+        b"Documents",
+    ] {
+        let Gate::Denied(reason) = gate_of(path) else {
+            panic!("{} must be refused", String::from_utf8_lossy(path));
+        };
+        assert!(reason.contains("standard home folder"), "{reason}");
+    }
+    for path in [
+        b".config/Code".as_slice(),
+        b".local/share/app",
+        b".cache/tool",
+        b"Documents/report.txt",
+        b"projects/notes.txt",
+    ] {
+        assert!(
+            !matches!(gate_of(path), Gate::Denied(_)),
+            "{}",
+            String::from_utf8_lossy(path)
+        );
+    }
+}
+
 fn write_bytes(path: &Path, bytes: usize) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, vec![7u8; bytes]).unwrap();

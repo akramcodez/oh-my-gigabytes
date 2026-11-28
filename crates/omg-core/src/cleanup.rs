@@ -392,27 +392,77 @@ fn proven_build_output(absolute: &Path) -> bool {
     }
 }
 
-/// Folders macOS and its apps expect to exist. What is inside them is judged on its own.
-fn standard_mac_folder(home: &Path, absolute: &Path) -> bool {
+/// Folders the system and its apps expect to exist in a home, by platform, folded and joined with
+/// `/`. What is inside them is judged on its own.
+#[cfg(target_os = "macos")]
+const STANDARD_FOLDERS: &[&str] = &[
+    "applications",
+    "desktop",
+    "documents",
+    "downloads",
+    "library",
+    "movies",
+    "music",
+    "pictures",
+    "public",
+    "library/application support",
+    "library/caches",
+    "library/preferences",
+];
+#[cfg(windows)]
+const STANDARD_FOLDERS: &[&str] = &[
+    "3d objects",
+    "appdata",
+    "appdata/local",
+    "appdata/local/microsoft",
+    "appdata/local/packages",
+    "appdata/local/programs",
+    "appdata/local/temp",
+    "appdata/locallow",
+    "appdata/roaming",
+    "appdata/roaming/microsoft",
+    "contacts",
+    "desktop",
+    "documents",
+    "downloads",
+    "favorites",
+    "links",
+    "music",
+    "onedrive",
+    "pictures",
+    "saved games",
+    "searches",
+    "videos",
+];
+#[cfg(not(any(target_os = "macos", windows)))]
+const STANDARD_FOLDERS: &[&str] = &[
+    ".cache",
+    ".config",
+    ".local",
+    ".local/bin",
+    ".local/share",
+    ".local/state",
+    "desktop",
+    "documents",
+    "downloads",
+    "music",
+    "pictures",
+    "public",
+    "templates",
+    "videos",
+];
+#[cfg(target_os = "macos")]
+const STANDARD_FOLDER_REASON: &str = "a standard macOS folder; choose what is inside it instead";
+#[cfg(windows)]
+const STANDARD_FOLDER_REASON: &str = "a standard Windows folder; choose what is inside it instead";
+#[cfg(not(any(target_os = "macos", windows)))]
+const STANDARD_FOLDER_REASON: &str = "a standard home folder; choose what is inside it instead";
+
+fn standard_folder(home: &Path, absolute: &Path) -> bool {
     let Ok(below) = absolute.strip_prefix(home) else {
         return false;
     };
-    let below = policy::fold(&below.to_string_lossy());
-    [
-        "applications",
-        "desktop",
-        "documents",
-        "downloads",
-        "library",
-        "movies",
-        "music",
-        "pictures",
-        "public",
-        "library/application support",
-        "library/caches",
-        "library/preferences",
-    ]
-    .contains(&below.as_str())
+    STANDARD_FOLDERS.contains(&policy::folded(below).join("/").as_str())
 }
 
 /// Whether macOS may keep this path in iCloud. A synced Desktop or Documents folder looks like any
@@ -446,8 +496,8 @@ fn target_checks(root: &Path, home: &Path, entry: &Entry) -> std::result::Result
     if !matches!(entry.kind.as_str(), "file" | "directory") {
         return Err("links and special files are not deletable here".into());
     }
-    if cfg!(target_os = "macos") && standard_mac_folder(home, &absolute) {
-        return Err("a standard macOS folder; choose what is inside it instead".into());
+    if standard_folder(home, &absolute) {
+        return Err(STANDARD_FOLDER_REASON.into());
     }
     if let Some(reason) = policy::hard_protection(root, entry) {
         return Err(reason);
