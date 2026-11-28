@@ -53,7 +53,7 @@ const ROWS = 28;
 const KEYMAP: Record<string, string> = { Esc: "Escape", " ": " ", Spacebar: " " };
 const STRIP: [string, string][] = [
   ["r", "r"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["↑", "ArrowUp"], ["↓", "ArrowDown"],
-  ["⏎", "Enter"], ["⌫", "Backspace"], ["␣", " "], ["u", "u"], ["d", "d"], ["D", "D"], ["esc", "Escape"], ["q", "q"],
+  ["⏎", "Enter"], ["⌫", "Backspace"], ["␣", " "], ["u", "u"], ["d", "d"], ["D", "D"], ["K", "K"], ["m", "m"], ["esc", "Escape"], ["q", "q"],
 ];
 const HINT: Line[] = [
   [{ t: "Sample data, in your browser only. Refresh to start over.", c: "dim" }],
@@ -104,7 +104,7 @@ function replay(acts: Act[], start: Sim): Sim {
     if (a.key) sim = key(sim, a.key);
     if (a.scan) sim = finishNow(sim);
   }
-  return sim;
+  return sim.busy ? finishNow(sim) : sim;
 }
 
 export default function Terminal() {
@@ -160,10 +160,10 @@ export default function Terminal() {
     return () => observer.disconnect();
   }, []);
 
-  const scanning = sim.scan !== null;
+  const scanning = sim.scan !== null || sim.busy !== null;
   useEffect(() => {
     if (!scanning) return;
-    const id = setInterval(() => visible.current && setSim((s) => (s.scan ? tick(s) : s)), 90);
+    const id = setInterval(() => visible.current && setSim((s) => (s.scan || s.busy ? tick(s) : s)), 90);
     return () => clearInterval(id);
   }, [scanning]);
 
@@ -223,7 +223,7 @@ export default function Terminal() {
             setPressed(k);
             setSim((s) => key(s, k));
           }
-          if (a.scan) while (simRef.current.scan) await wait(120);
+          while (simRef.current.busy || (a.scan && simRef.current.scan)) await wait(120);
           await wait(a.wait ?? 650);
           setPressed(null);
         }
@@ -404,7 +404,7 @@ export default function Terminal() {
         {showPrompt &&
           (mode === "playground" ? (
             <form className="t-line prompt-line" onSubmit={submit}>
-              <span className="t-good">$ </span>
+              <span className="t-good">{sim.pending ? "> " : "$ "}</span>
               <input
                 ref={input}
                 className="prompt-input"
