@@ -117,7 +117,8 @@ impl Index {
     }
     /// Whether the working tree is exactly what Git's index recorded: every tracked file present
     /// with its recorded size and time, and nothing else apart from what tools write
-    /// (`CLONE_NOISE`). An untracked or ignored file, such as a `.env`, is local work too.
+    /// (`CLONE_NOISE`) and the project's env files and keys (`policy::project_secret`). Any other
+    /// untracked or ignored file is local work.
     pub(crate) fn matches_checkout(
         &self,
         scan: i64,
@@ -154,9 +155,19 @@ impl Index {
                 seen += 1;
                 continue;
             }
-            let noise = relative.split(|b| *b == b'/').any(|part| {
-                part != b".git" && CLONE_NOISE.iter().any(|name| name.as_bytes() == part)
-            });
+            let parts: Vec<String> = relative
+                .split(|b| *b == b'/')
+                .map(|part| policy::fold(&String::from_utf8_lossy(part)))
+                .collect();
+            // An old project's own env files and keys go with it (owner decision 2026-11-28).
+            let secret = kind == "file"
+                && parts
+                    .last()
+                    .is_some_and(|name| policy::project_secret(name, &parts));
+            let noise = secret
+                || relative.split(|b| *b == b'/').any(|part| {
+                    part != b".git" && CLONE_NOISE.iter().any(|name| name.as_bytes() == part)
+                });
             // Git tracks no folders, but one not looked into could hide anything.
             let unread = kind == "directory" && row.get::<_, bool>(4)?;
             if !noise && (kind != "directory" || unread) {

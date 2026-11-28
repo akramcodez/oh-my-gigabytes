@@ -89,6 +89,21 @@ pub const ALWAYS_SENSITIVE: [&str; 14] = [
 
 /// Known secret files by exact folded name: tokens, passwords and private keys outside the
 /// protected folders. Checked like the key suffixes, so package trees inside caches may hold them.
+/// Why `hard_protection` refuses a file named in `project_secret`.
+pub const SECRET_FILE: &str = "credential or key file";
+
+/// Env files, tokens and key stores by folded name. Never deletable alone or from an ordinary
+/// folder, but part of a project folder that is deleted whole once it is old.
+pub fn project_secret(name: &str, parts: &[String]) -> bool {
+    let gh_hosts = name == "hosts.yml" && parts.len() >= 2 && parts[parts.len() - 2] == "gh";
+    SECRET_FILES.contains(&name)
+        || name.starts_with(".env.")
+        || gh_hosts
+        || [".env", ".p12", ".pfx", ".jks", ".keystore", ".kdbx", ".ppk"]
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
+}
+
 pub const SECRET_FILES: [&str; 18] = [
     ".netrc",
     "_netrc",
@@ -650,9 +665,8 @@ pub fn hard_protection(root: &Path, entry: &Entry) -> Option<String> {
         }
     }
     let name = fold(&relative.file_name().unwrap_or_default().to_string_lossy());
-    let gh_hosts = name == "hosts.yml" && parts.len() >= 2 && parts[parts.len() - 2] == "gh";
-    if SECRET_FILES.contains(&name.as_str()) || name.starts_with(".env.") || gh_hosts {
-        return Some("credential or key file".into());
+    if project_secret(&name, &parts) {
+        return Some(SECRET_FILE.into());
     }
     if [
         ".db",
@@ -669,16 +683,9 @@ pub fn hard_protection(root: &Path, entry: &Entry) -> Option<String> {
         ".keychain-db",
         ".pem",
         ".key",
-        ".p12",
-        ".pfx",
-        ".jks",
-        ".keystore",
-        ".kdbx",
-        ".ppk",
         ".partial",
         ".part",
         ".incomplete",
-        ".env",
     ]
     .iter()
     .any(|suffix| name.ends_with(suffix))
