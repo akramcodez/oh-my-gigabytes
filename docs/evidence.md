@@ -2,6 +2,16 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## What a scan adds, written down (2026-11-28)
+
+Owner decision D17 in `docs/safety.md` states the three groups: refused (only what would break the system or cannot be replaced), listed only, and added by a scan. `cleanup::LISTED_ONLY_CATEGORIES` (`app_leftovers`, `container_storage`, `growth`, `large_files`, `unrecognized`, `unused_apps`) is new, and `Index::suggest` checks it before the other two sets, so a category is never suggested while it is in it. `AGED_LISTED_ONLY` is now public.
+
+Test: `every_catalog_category_is_suggested_aged_or_listed_only_on_purpose` (`tests/suggestions.rs`, every platform, both builds) parses `catalog/bundled.toml` and checks that the three sets are disjoint, that the listed-only set is exactly the six above, that the categories the catalog uses equal their union (18), and that `xcode_archives` and `conda_envs` belong to an aged category. It does not compile against main's source (the constant is new).
+
+Environment: macOS 27.2.1 (Darwin 27.2.0), Apple silicon, APFS, Rust 1.95.0, Node 22. Verification: `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` in both builds; `cargo test --workspace --locked --no-fail-fast` 200 passed; `cargo test --workspace --no-default-features --locked --no-fail-fast`, all tracked targets passed; `python3 -m unittest discover -s tests -p 'test_*.py'` OK (3 skipped); `node --test packages/oh-my-gigabytes/test/release.test.js` 21 passed.
+
+Not passed yet: the Linux and Windows legs were not run locally; they run in CI.
+
 ## Big old downloads, copies, models and developer data suggested (2026-11-28)
 
 Owner decision: big items in four listed-only categories should go to OMG Trash once unused for 30 days, on every platform. `cleanup::aged_suggestion` lets `Index::suggest` add a finding of `AGED_CATEGORIES` (`old_downloads`, `duplicates`, `ml_models`, `developer_data`) when:
