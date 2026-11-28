@@ -246,6 +246,54 @@ pub enum Kind {
     Cache,
     /// The root of a Git repository untouched for `policy::STALE_DAYS`: its `.git` goes with it.
     StaleRepo,
+    /// A project folder outside Git untouched for `policy::STALE_DAYS`: its env files and keys
+    /// (`policy::project_secret`) go with it, anything else protected still blocks it.
+    StaleProject,
+}
+
+/// Files whose presence makes a folder a project's root.
+const PROJECT_FILES: [&str; 20] = [
+    "package.json",
+    "Cargo.toml",
+    "pyproject.toml",
+    "setup.py",
+    "requirements.txt",
+    "go.mod",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "settings.gradle",
+    "settings.gradle.kts",
+    "Gemfile",
+    "composer.json",
+    "Package.swift",
+    "pubspec.yaml",
+    "CMakeLists.txt",
+    "mix.exs",
+    "deno.json",
+    "deps.edn",
+    "Makefile",
+];
+
+/// Days since a project folder outside Git last changed, when it is at least `STALE_DAYS`.
+fn stale_project(absolute: &Path, memo: &policy::RepositoryMemo) -> Option<i64> {
+    if !PROJECT_FILES.iter().any(|f| absolute.join(f).is_file()) {
+        return None;
+    }
+    let newest = memo.newest.and_then(|lookup| lookup(absolute))?;
+    let days = (crate::now() - newest).max(0) / 86_400;
+    (newest > 0 && days >= policy::STALE_DAYS).then_some(days)
+}
+
+/// Whether a protected descendant stops deleting a target of this kind.
+fn blocks(kind: Kind, root: &Path, entry: &Entry) -> Option<String> {
+    match kind {
+        Kind::Plain => policy::hard_protection(root, entry),
+        Kind::StaleProject => {
+            policy::hard_protection(root, entry).filter(|reason| reason != policy::SECRET_FILE)
+        }
+        Kind::Cache | Kind::StaleRepo => None,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -364,7 +412,7 @@ const ONE_AT_A_TIME: &str = "omg clean never deletes a whole project or applicat
 /// cannot be recreated by a tool, so a scripted plan never takes them. Owner decision 2026-11-26:
 /// the interface may delete them together with other items after its confirmation.
 fn one_at_a_time(root: &Path, home: &Path, entry: &Entry, kind: Kind) -> bool {
-    if kind == Kind::StaleRepo {
+    if matches!(kind, Kind::StaleRepo | Kind::StaleProject) {
         return true;
     }
     let Ok(relative) = platform::path(&entry.path) else {
@@ -548,14 +596,25 @@ pub fn verdict(
                 ]
                 .contains(&n.to_string_lossy().as_ref())
             });
+            let old_project = if cache || regenerable {
+                None
+            } else {
+                stale_project(&absolute, memo)
+            };
             Verdict {
                 gate: if !cache && app_data_folder(&absolute, home) {
                     Gate::Warn(APP_DATA.into())
+                } else if let Some(days) = old_project {
+                    Gate::Warn(format!(
+                        "project folder untouched for {days} days; its local files, such as .env files and keys, go with it"
+                    ))
                 } else {
                     Gate::Allowed
                 },
                 kind: if cache || regenerable {
                     Kind::Cache
+                } else if old_project.is_some() {
+                    Kind::StaleProject
                 } else {
                     Kind::Plain
                 },
@@ -1810,9 +1869,7 @@ mod unix {
             }
             // Caches and stale repositories may legitimately contain `.git`, keys or databases
             // (package contents, the repository itself); ordinary folders may not.
-            if kind == Kind::Plain
-                && let Some(reason) = policy::hard_protection(root, &entry)
-            {
+            if let Some(reason) = blocks(kind, root, &entry) {
                 return Err(format!(
                     "contains a protected item ({}): {reason}",
                     child.display()
@@ -2195,9 +2252,7 @@ mod windows {
             }
             // Caches and stale repositories may legitimately contain `.git`, keys or databases
             // (package contents, the repository itself); ordinary folders may not.
-            if kind == Kind::Plain
-                && let Some(why) = policy::hard_protection(root, &entry)
-            {
+            if let Some(why) = blocks(kind, root, &entry) {
                 return Err(format!("contains a protected item ({shown}): {why}"));
             }
             if child.meta.kind == "directory" {

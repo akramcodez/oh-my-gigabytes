@@ -125,6 +125,61 @@ fn names_the_filesystem_folds_to_a_protected_name_are_protected() {
 }
 
 #[test]
+fn known_secret_files_and_key_stores_are_protected() {
+    let root = tempfile::tempdir().unwrap();
+    for path in [
+        ".netrc",
+        "_netrc",
+        ".pypirc",
+        ".yarnrc.yml",
+        ".cargo/credentials.toml",
+        ".config/gh/hosts.yml",
+        ".config/gcloud/application_default_credentials.json",
+        ".terraform.d/credentials.tfrc.json",
+        ".kaggle/kaggle.json",
+        "work/credentials.json",
+        "work/client_secret.json",
+        "work/id_rsa",
+        "backup/id_ed25519",
+        "certs/cert.p12",
+        "certs/cert.pfx",
+        "android/release.keystore",
+        "android/app.jks",
+        "vault.kdbx",
+        "putty.ppk",
+        "app/.env.local",
+        ".vault-token",
+        ".s3cfg",
+        ".boto",
+        "site/.htpasswd",
+        ".password-store/mail.gpg",
+        "work/.NETRC",
+    ] {
+        assert!(
+            policy::hard_protection(root.path(), &entry(path)).is_some(),
+            "{path}"
+        );
+    }
+    for path in [
+        "work/id_rsa.pub",
+        "work/hosts.yml",
+        "work/service-account.json",
+        "work/credentials.txt.bak",
+    ] {
+        assert!(
+            policy::hard_protection(root.path(), &entry(path)).is_none(),
+            "{path} is ordinary"
+        );
+    }
+    for name in [".netrc", "credentials.json", "id_rsa", "cert.p12"] {
+        assert!(
+            !policy::always_sensitive(name),
+            "{name} must not block caches"
+        );
+    }
+}
+
+#[test]
 fn credentials_is_package_code_only_inside_third_party_trees() {
     let parts = |p: &str| -> Vec<String> { p.split('/').map(String::from).collect() };
     for inside in [

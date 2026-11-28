@@ -39,7 +39,7 @@ Core policy combines native protected roots, exact sensitive components, positiv
 | Class | Examples / required behavior |
 | --- | --- |
 | System/application critical | OS directories, installed application binaries/data needed for operation, protected parents; deny ordinary removal |
-| Credentials | `.ssh`, keychains, `.gnupg`, credential managers, token/config stores, known secret files; exclude actions and avoid logging contents |
+| Credentials | `.ssh`, keychains, `.gnupg`, credential managers, token/config stores, known secret files; exclude actions and avoid logging contents. Owner decision (2026-11-28): a project's own env and key files (`policy::project_secret`) are never deletable alone or inside an ordinary folder, but go with a whole old project (a Git repository judged stale, or a folder outside Git with a project file and nothing changed for 30 days) and with caches and dependency folders; credential stores such as `.ssh` and `.password-store` still block everything around them |
 | Databases | Known storage roots, database files and sidecars, live managed stores; deny parent removal that contains them |
 | VM/container storage | Virtual disks, snapshots/backing chains, Docker volumes/managed data; inventory only where safe |
 | Repositories | Repository roots, `.git` directory/file, case variants as appropriate, bare repositories, nested/worktree metadata; no actions inside known repos initially |

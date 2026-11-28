@@ -208,6 +208,59 @@ fn active_repos_lock_but_build_folders_and_stale_repos_are_deletable() {
 }
 
 #[test]
+fn old_projects_go_with_their_env_and_key_files_but_nothing_else_does() {
+    let (home, state) = setup();
+    let h = home.path();
+    for project in ["old", "recent"] {
+        write_bytes(&h.join(project).join("package.json"), 10);
+        write_bytes(&h.join(project).join("src/index.js"), 100);
+        write_bytes(&h.join(project).join(".env.local"), 10);
+        write_bytes(&h.join(project).join("config/credentials.json"), 10);
+        write_bytes(&h.join(project).join("certs/dev.p12"), 10);
+        write_bytes(&h.join(project).join("node_modules/pkg/.env.local"), 10);
+    }
+    write_bytes(&h.join("data/package.json"), 10);
+    write_bytes(&h.join("data/app.db"), 10);
+    write_bytes(&h.join("backup/.env.local"), 10);
+    age(&h.join("old"), days_ago(60));
+    age(&h.join("data"), days_ago(60));
+    age(&h.join("backup"), days_ago(60));
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+
+    // The secret file on its own, or inside a folder that is not an old project, is refused.
+    assert!(index.mark(b"old/.env.local", 1, h).is_err());
+    assert!(index.mark(b"old/config/credentials.json", 1, h).is_err());
+    assert!(matches!(index.mark(b"old", 1, h).unwrap(), Gate::Warn(w) if w.contains(".env files")));
+    index.mark(b"recent", 1, h).unwrap();
+    index.mark(b"backup", 1, h).unwrap();
+    index.mark(b"data", 1, h).unwrap();
+    let ids = ["old", "recent", "backup", "data"].map(|p| id_of(&index, p.as_bytes()));
+    let plan = index.prepare_delete(&ids, h).unwrap();
+    let report = index
+        .delete_permanently(&plan, &plan.fingerprint.clone(), h)
+        .unwrap();
+    assert!(!h.join("old").exists(), "{:?}", report.skipped);
+    assert_eq!(report.skipped.len(), 3, "{:?}", report.skipped);
+    // Dependencies of a recent project go even with an env file inside.
+    index.mark(b"recent/node_modules", 1, h).unwrap();
+    let plan = index
+        .prepare_delete(&[id_of(&index, b"recent/node_modules")], h)
+        .unwrap();
+    let report = index
+        .delete_permanently(&plan, &plan.fingerprint.clone(), h)
+        .unwrap();
+    assert!(
+        !h.join("recent/node_modules").exists(),
+        "{:?}",
+        report.skipped
+    );
+    for kept in ["recent/.env.local", "backup/.env.local", "data/app.db"] {
+        assert!(h.join(kept).exists(), "{kept}");
+    }
+}
+
+#[test]
 fn caches_may_contain_key_like_files_but_never_sensitive_folders() {
     let (home, state) = setup();
     let h = home.path();
@@ -1776,6 +1829,33 @@ fn only_a_clone_with_nothing_local_to_lose_is_suggested_and_it_deletes_whole() {
 }
 
 #[test]
+fn an_old_clone_with_only_its_env_and_key_files_untracked_is_still_suggested() {
+    let (home, state) = setup();
+    let h = home.path();
+    let source = clone_source();
+    let clone = old_clone(h, source.path(), "app");
+    write_bytes(&clone.join(".env.local"), 10);
+    write_bytes(&clone.join("config/credentials.json"), 10);
+    let other = old_clone(h, source.path(), "work");
+    write_bytes(&other.join(".env.local"), 10);
+    write_bytes(&other.join("draft.md"), 10);
+    for repository in [&clone, &other] {
+        age(repository, days_ago(61));
+        refresh(repository);
+    }
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    index.suggest(h).unwrap();
+    assert_eq!(suggested(&index), vec![b"app".to_vec()]);
+    let plan = index.prepare_delete(&[id_of(&index, b"app")], h).unwrap();
+    let report = index
+        .delete_permanently(&plan, &plan.fingerprint, h)
+        .unwrap();
+    assert_eq!(report.deleted.len(), 1, "{report:?}");
+    assert!(!h.join("app").exists() && h.join("work/draft.md").exists());
+}
+
+#[test]
 fn a_file_changed_after_the_checkout_keeps_a_clone_out_even_with_an_old_modified_time() {
     let (home, state) = setup();
     let h = home.path();
@@ -1784,8 +1864,8 @@ fn a_file_changed_after_the_checkout_keeps_a_clone_out_even_with_an_old_modified
     let clone = old_clone(h, source.path(), "edited");
     std::thread::sleep(std::time::Duration::from_millis(2300));
     // As after `cp -p` or `mv`: a new file that claims to be old. Only its change time gives it away.
-    write_bytes(&clone.join(".env.backup"), 10);
-    age(&clone.join(".env.backup"), old);
+    write_bytes(&clone.join("notes.backup"), 10);
+    age(&clone.join("notes.backup"), old);
     fs::File::open(&clone).unwrap().set_modified(old).unwrap();
     let mut index = Index::open(state.path()).unwrap();
     scan(&mut index, h);
@@ -1806,7 +1886,7 @@ fn local_changes_older_than_the_last_index_write_keep_a_clone_out() {
         clones.push(h.join(name));
     }
     write_bytes(&clones[0].join("src/main.rs"), 3000);
-    write_bytes(&clones[1].join(".env"), 10);
+    write_bytes(&clones[1].join("notes.txt"), 10);
     fs::remove_file(clones[2].join("src/main.rs")).unwrap();
     write_bytes(&source.path().join("src/lib.rs"), 500);
     git(source.path(), &["add", "."]);
