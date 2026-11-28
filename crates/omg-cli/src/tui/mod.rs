@@ -1040,7 +1040,7 @@ impl App {
         ));
         choices.push(if settings.include_risky {
             choice(
-                "Repositories, app data and toolchains: INCLUDED (leave them for me)".into(),
+                "Repos, app data, toolchains, models: INCLUDED (leave them for me)".into(),
                 Action::AutoDeleteTune {
                     days: None,
                     plugged_in_only: None,
@@ -1050,7 +1050,7 @@ impl App {
             )
         } else {
             choice(
-                "Repositories, app data and toolchains: LEFT FOR YOU (include them…)".into(),
+                "Repos, app data, toolchains, models: LEFT FOR YOU (include them…)".into(),
                 Action::AutoDeleteAsk {
                     days: settings.period_days,
                     risky: true,
@@ -1084,9 +1084,9 @@ impl App {
                 "Every item is checked again right before it is deleted. Protected items are never deleted.",
             ),
             line(if risky {
-                "Whole repositories, application data and toolchains are included."
+                "Whole repositories, application data, toolchains, models, SDKs and old downloads are included."
             } else {
-                "Whole repositories, application data and toolchains are left for you."
+                "Whole repositories, application data, toolchains, models, SDKs and old downloads are left for you."
             }),
             line(if plugged_in_only {
                 "It runs only while the computer is plugged in."

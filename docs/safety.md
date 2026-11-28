@@ -25,7 +25,7 @@ No force flag, user exclusion override, or custom rule may weaken these invarian
 >
 > - It is off by default, cannot be turned on from a script (`omg auto-delete on` needs a terminal and the typed word `yes`), and exists only in builds with permanent delete.
 > - It takes only items in OMG Trash that have waited the whole period and have not changed since they were added: no file newer than the time it was added, and not grown by more than half or by 1 GiB. A changed item, or one the last scan could not read completely, waits again from the start. Items the user keeps out (`K` in OMG Trash) are never taken.
-> - Whole repositories, application data and toolchains are left out unless the user gave the wider permission on a second permission screen.
+> - Whole repositories, application data, toolchains, downloaded models, developer data (SDKs, Simulator devices, system images), old downloads and superseded copies are left out unless the user gave the wider permission on a second permission screen.
 > - Every run scans first and deletes through the same `prepare_delete` and `delete_with_control` path as a manual delete, so S03, S06, S10 and S11 apply to each item unchanged.
 > - Turning it off withdraws the permission at once; a run in progress stops before its next item.
 > - A run starts at most once every 20 hours, by default only on mains power, from a scheduled job (launchd agent, Task Scheduler task or systemd user timer) that runs only `omg auto-delete run`. The scan-only background service never deletes. Each run that deletes something shows a notification with counts and sizes only, no paths (S12), and its items are listed under "Auto-deleted" in the Deleted tab.

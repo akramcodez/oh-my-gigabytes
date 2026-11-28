@@ -2,6 +2,22 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Big old downloads, copies, models and developer data suggested (2026-11-28)
+
+Owner decision: big items in four listed-only categories should go to OMG Trash once unused for 30 days, on every platform. `cleanup::aged_suggestion` lets `Index::suggest` add a finding of `AGED_CATEGORIES` (`old_downloads`, `duplicates`, `ml_models`, `developer_data`) when:
+
+- its newest change is at least `AGED_SUGGESTION_DAYS` (30) old: the subtree's `newest` from a complete rollup for a folder, the modification time for a file; an incomplete rollup never qualifies;
+- its estimate is at least 1 GiB for `ml_models` and `developer_data`, 100 MB for an archive (`.zip`, `.tar`, `.tgz`, `.tar.gz`, `.tar.xz`, `.tar.bz2`, `.7z`, `.rar`) in `old_downloads`, and 10 MB otherwise;
+- it is not `xcode_archives` or `conda_envs` (`AGED_LISTED_ONLY`), and the usual `suggest` rules hold (not protected, so `.dmg` images are never added; not an active project; a removed suggestion returns only after doubling, 1 GiB growth or 30 days).
+
+Auto delete treats these like toolchains: `toolchain_paths` includes the four categories, so `standing_of` gives `NeedsPermission` without `include_risky`. The interface menu, `omg auto-delete` help, the website and the D16 bullet in `docs/safety.md` name them.
+
+Tests (`tests/cleanup.rs`): `big_downloads_and_models_unchanged_30_days_are_suggested_but_auto_delete_needs_the_wider_permission` (a 40-day 20 MB `.pkg` and a 1 GiB+ LM Studio model are suggested; a fresh `.pkg`, a 40-day 20 MB `.zip` under the archive floor and a 60 MB Ollama folder are listed only; with auto delete on and the narrow permission both report `NeedsPermission` and a run deletes nothing) fails on main's source. `older_copies_of_release_folders_are_listed_and_suggested_after_30_days_but_never_the_newest` now expects the 60-day copy suggested and the 20-day copy and the newest not; `old_installers_in_downloads_are_listed_and_small_archives_and_disk_images_never_suggested` still expects nothing suggested.
+
+Environment: macOS 27.2.1 (Darwin 27.2.0), Apple silicon, APFS, Rust 1.95.0, Node 22, `TMPDIR` canonical, `OMG_REQUIRE_DISK_IMAGES=1`. Verification: `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` in both builds; `cargo test --workspace --locked --no-fail-fast` (`tests/cleanup.rs` 67); `cargo test --workspace --no-default-features --locked --no-fail-fast`; `python3 -m unittest discover -s tests -p 'test_*.py'`; `node --test packages/oh-my-gigabytes/test/release.test.js`.
+
+Not passed yet: the Linux and Windows legs were not run locally; they run in CI. No measured Simulator, Android or .NET folders on a real machine were checked against the 1 GiB floor.
+
 ## Secret files refused (2026-11-28)
 
 Owner decision: credentials and private keys must never be deletable (S03). Probing `omg trash --add` on a scratch home showed that names without a protected folder or extension were accepted with no warning. `policy::hard_protection` now refuses, as "credential or key file":

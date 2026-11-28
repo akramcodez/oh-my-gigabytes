@@ -172,6 +172,48 @@ pub const SUGGESTED_CATEGORIES: [&str; 8] = [
     "logs_and_temp",
 ];
 
+/// Categories a scan adds only once big and unchanged for `AGED_SUGGESTION_DAYS`. A model or SDK
+/// can be in use without changing, so auto delete leaves them out without the wider permission.
+pub const AGED_CATEGORIES: [&str; 4] =
+    ["old_downloads", "duplicates", "ml_models", "developer_data"];
+pub const AGED_SUGGESTION_DAYS: i64 = 30;
+/// Signed release builds and environments that often cannot be rebuilt exactly: listed only.
+const AGED_LISTED_ONLY: [&str; 2] = ["xcode_archives", "conda_envs"];
+const ARCHIVE_EXTENSIONS: [&str; 8] = [
+    ".zip", ".tar", ".tgz", ".tar.gz", ".tar.xz", ".tar.bz2", ".7z", ".rar",
+];
+
+fn aged_suggestion(finding: &crate::catalog::Finding) -> bool {
+    if !AGED_CATEGORIES.contains(&finding.rule.category.as_str())
+        || AGED_LISTED_ONLY.contains(&finding.rule.discovery.as_str())
+    {
+        return false;
+    }
+    let newest = match (&finding.subtree, finding.entry.kind.as_str()) {
+        (Some(t), _) if !t.incomplete && t.newest > 0 => t.newest,
+        (_, "file") => finding.entry.modified_ns.div_euclid(1_000_000_000),
+        _ => return false,
+    };
+    if newest <= 0 || crate::now() - newest < AGED_SUGGESTION_DAYS * 86_400 {
+        return false;
+    }
+    let name = crate::index::split_path(&finding.entry.path)
+        .1
+        .to_ascii_lowercase();
+    let floor: u64 = match finding.rule.category.as_str() {
+        "ml_models" | "developer_data" => 1 << 30,
+        "old_downloads"
+            if ARCHIVE_EXTENSIONS
+                .iter()
+                .any(|e| name.ends_with(e.as_bytes())) =>
+        {
+            100 << 20
+        }
+        _ => 10 << 20,
+    };
+    finding.estimate >= floor
+}
+
 /// Findings chosen by category and age for a scripted cleanup. The fingerprint covers every
 /// finding id (each hashes the entry, its subtree totals, the rule and the catalog), so it only
 /// matches again while the index and the selection are unchanged.
@@ -923,10 +965,9 @@ impl Index {
                 .as_ref()
                 .and_then(|a| a.last())
                 .is_some_and(|at| crate::now() - at < crate::catalog::PROJECT_ACTIVE_DAYS * 86_400);
-            if !SUGGESTED_CATEGORIES.contains(&finding.rule.category.as_str())
-                || finding.effective_tier == "protected"
-                || in_use
-            {
+            let suggested_kind = SUGGESTED_CATEGORIES.contains(&finding.rule.category.as_str())
+                || aged_suggestion(&finding);
+            if !suggested_kind || finding.effective_tier == "protected" || in_use {
                 continue;
             }
             if self

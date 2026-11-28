@@ -2150,6 +2150,64 @@ fn apps_untouched_for_five_months_are_listed_from_1_gib_never_suggested_and_dele
     }
 }
 
+#[test]
+fn big_downloads_and_models_unchanged_30_days_are_suggested_but_auto_delete_needs_the_wider_permission()
+ {
+    let (home, state) = setup();
+    let h = home.path();
+    let forty_days_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(40 * 86_400);
+    write_bytes(&h.join("Downloads/old.pkg"), 20 << 20);
+    write_bytes(&h.join("Downloads/photos.zip"), 20 << 20);
+    write_bytes(&h.join("Downloads/new.pkg"), 20 << 20);
+    write_big(&h.join(".lmstudio/models/org/model.gguf"), OVER_APP_FLOOR);
+    write_bytes(&h.join(".ollama/models/blobs/small"), 60 << 20);
+    for path in [
+        "Downloads/old.pkg",
+        "Downloads/photos.zip",
+        ".lmstudio",
+        ".ollama",
+    ] {
+        age(&h.join(path), forty_days_ago);
+    }
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    index.suggest(h).unwrap();
+    let mut got = suggested(&index);
+    got.sort();
+    assert_eq!(
+        got,
+        vec![b".lmstudio/models".to_vec(), b"Downloads/old.pkg".to_vec()],
+        "only big items unchanged for 30 days are added; a small archive and a small model are listed only"
+    );
+    let listed: Vec<Vec<u8>> = index
+        .findings_in(1000, 0, false, h)
+        .unwrap()
+        .into_iter()
+        .map(|f| f.entry.path)
+        .collect();
+    for path in [&b"Downloads/photos.zip"[..], b".ollama/models"] {
+        assert!(
+            listed.iter().any(|p| p == path),
+            "{:?} is still listed",
+            String::from_utf8_lossy(path)
+        );
+    }
+
+    index.grant_auto_delete(1, false, true).unwrap();
+    backdate_marked(state.path(), 2);
+    for (item, standing) in index.auto_standing(h).unwrap() {
+        assert_eq!(
+            standing,
+            omg_core::cleanup::auto::Standing::NeedsPermission,
+            "{:?}",
+            String::from_utf8_lossy(&item.path)
+        );
+    }
+    assert_eq!(index.auto_run(h).unwrap().deleted, 0);
+    assert!(h.join("Downloads/old.pkg").exists());
+    assert!(h.join(".lmstudio/models/org/model.gguf").exists());
+}
+
 fn platform_path(raw: &[u8]) -> std::path::PathBuf {
     std::path::PathBuf::from(String::from_utf8(raw.to_vec()).unwrap())
 }
@@ -2645,7 +2703,7 @@ fn findings_of(index: &Index, h: &Path, kind: &str) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn older_copies_of_release_folders_are_listed_but_the_newest_and_personal_files_are_not() {
+fn older_copies_of_release_folders_are_listed_and_suggested_after_30_days_but_never_the_newest() {
     let (home, state) = setup();
     let h = home.path();
     for version in ["0.1.0-beta.1", "0.1.0-beta.2", "0.1.0"] {
@@ -2669,7 +2727,7 @@ fn older_copies_of_release_folders_are_listed_but_the_newest_and_personal_files_
     let now = std::time::SystemTime::now();
     let day = std::time::Duration::from_secs(86_400);
     age(&h.join("omg-release/0.1.0-beta.1"), now - day * 60);
-    age(&h.join("omg-release/0.1.0-beta.2"), now - day * 30);
+    age(&h.join("omg-release/0.1.0-beta.2"), now - day * 20);
     age(&h.join("photos/2023"), now - day * 400);
     let mut index = Index::open(state.path()).unwrap();
     scan(&mut index, h);
@@ -2681,11 +2739,15 @@ fn older_copies_of_release_folders_are_listed_but_the_newest_and_personal_files_
             b"omg-release/0.1.0-beta.2".to_vec(),
         ]
     );
-    assert!(suggested(&index).is_empty(), "copies are for review only");
+    // Only the copy unchanged for 30 days goes to OMG Trash; the newest is never a candidate.
+    assert_eq!(
+        suggested(&index),
+        vec![b"omg-release/0.1.0-beta.1".to_vec()]
+    );
 }
 
 #[test]
-fn old_installers_in_downloads_are_listed_but_never_suggested() {
+fn old_installers_in_downloads_are_listed_and_small_archives_and_disk_images_never_suggested() {
     let (home, state) = setup();
     let h = home.path();
     for file in [
@@ -2723,6 +2785,7 @@ fn old_installers_in_downloads_are_listed_but_never_suggested() {
             b"Downloads/sdk/node-v22.tar.gz".to_vec(),
         ]
     );
+    // A disk image is protected and a 12 MB archive is under the 100 MB archive floor.
     assert!(suggested(&index).is_empty());
 }
 

@@ -212,7 +212,7 @@ enum AutoDeleteCommand {
         /// Days an item waits in OMG Trash before it is deleted: 1, 7, 30 or 180
         #[arg(long, value_parser = parse_period, default_value = "7")]
         every: u32,
-        /// Also delete whole repositories, application data and toolchains
+        /// Also delete whole repositories, application data, toolchains, models, SDKs and old downloads
         #[arg(long)]
         include_risky: bool,
         /// Run on battery power too
@@ -1044,9 +1044,9 @@ fn auto_delete(command: &AutoDeleteCommand, state: PathBuf) -> Result<()> {
                  - You get a notification after each run that deletes something. Turn it off any time with `omg auto-delete off`.\n\
                  Deleted items do not go to the system Trash and cannot be restored.",
                 if *include_risky {
-                    "Whole repositories, application data and toolchains are included."
+                    "Whole repositories, application data, toolchains, models, SDKs and old downloads are included."
                 } else {
-                    "Whole repositories, application data and toolchains are left for you."
+                    "Whole repositories, application data, toolchains, models, SDKs and old downloads are left for you."
                 },
                 if *allow_battery {
                     "Runs on battery power too."
