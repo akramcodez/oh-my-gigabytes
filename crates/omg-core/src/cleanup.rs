@@ -178,7 +178,16 @@ pub const AGED_CATEGORIES: [&str; 4] =
     ["old_downloads", "duplicates", "ml_models", "developer_data"];
 pub const AGED_SUGGESTION_DAYS: i64 = 30;
 /// Signed release builds and environments that often cannot be rebuilt exactly: listed only.
-const AGED_LISTED_ONLY: [&str; 2] = ["xcode_archives", "conda_envs"];
+pub const AGED_LISTED_ONLY: [&str; 2] = ["xcode_archives", "conda_envs"];
+/// Categories a scan never adds to OMG Trash (owner decision 2026-11-28 in `docs/safety.md`).
+pub const LISTED_ONLY_CATEGORIES: [&str; 6] = [
+    "app_leftovers",
+    "container_storage",
+    "growth",
+    "large_files",
+    "unrecognized",
+    "unused_apps",
+];
 const ARCHIVE_EXTENSIONS: [&str; 8] = [
     ".zip", ".tar", ".tgz", ".tar.gz", ".tar.xz", ".tar.bz2", ".7z", ".rar",
 ];
@@ -965,8 +974,9 @@ impl Index {
                 .as_ref()
                 .and_then(|a| a.last())
                 .is_some_and(|at| crate::now() - at < crate::catalog::PROJECT_ACTIVE_DAYS * 86_400);
-            let suggested_kind = SUGGESTED_CATEGORIES.contains(&finding.rule.category.as_str())
-                || aged_suggestion(&finding);
+            let category = finding.rule.category.as_str();
+            let suggested_kind = !LISTED_ONLY_CATEGORIES.contains(&category)
+                && (SUGGESTED_CATEGORIES.contains(&category) || aged_suggestion(&finding));
             if !suggested_kind || finding.effective_tier == "protected" || in_use {
                 continue;
             }
