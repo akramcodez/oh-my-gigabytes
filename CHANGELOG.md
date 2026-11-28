@@ -5,6 +5,7 @@ Notable changes to OMG (Oh My Gigabytes). Every release is a development preview
 ## Unreleased
 
 - **Standard folders are refused on Windows and Linux too.** In 0.2.0, Browse offered to delete a whole `AppData`, `Documents`, `Desktop`, `~/.config` or `~/.local/share` after one confirmation, which would remove every app's settings and sign-ins. These folders are now refused as on macOS ("a standard Windows folder; choose what is inside it instead"); what is inside them is still judged item by item.
+- **Git Bash on Windows.** In Git Bash's default mintty window the interface started but ignored the arrow keys and printed keys such as `2` on screen. It now says so and suggests `winpty omg.cmd`, Git Bash inside Windows Terminal, or PowerShell; commands such as `omg status` and `omg scan` work there as before.
 
 ## 0.2.0 (2026-11-27)
 
