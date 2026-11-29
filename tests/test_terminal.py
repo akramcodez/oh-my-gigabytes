@@ -284,9 +284,11 @@ class TerminalSmokeTests(unittest.TestCase):
                 self.assertTrue(ui.until("tier filter: all"), ui.screen.text())
                 self.assertIn("item(s) · ≈", ui.screen.text())
                 ui.send(b"2")
-                self.assertTrue(ui.until(".cache"), ui.screen.text())
+                # Findings shows `~/.cache/uv` too: wait for Browse's own key bar and rows, or a key lands before the listing.
+                self.assertTrue(ui.until("⌫ up"), ui.screen.text())
+                self.assertTrue(ui.until(".cache/"), ui.screen.text())
                 ui.send(b"\r")
-                self.assertTrue(ui.until("uv"), ui.screen.text())
+                self.assertTrue(ui.until("uv/"), ui.screen.text())
                 ui.send(b"d")
                 # Nothing is offered as a plain "Yes": the folder cannot go whole.
                 self.assertTrue(ui.until("Cannot delete this whole"), ui.screen.text())
