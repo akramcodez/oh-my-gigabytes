@@ -225,6 +225,22 @@ Same Mac, macOS 27.2. Commit `06919e2`, `Release build` run 45944007561, signed 
 
 Not done: turning auto delete on with the real launchd (registers a job in the user session), a tamper test of the 0.2.0 package, iCloud placeholders inside a scanned folder, a USB drive. Found: a file named `credentials.json` in home is not protected (only the exact name `credentials` and extensions such as `.pem`, `.key`, `.env` are), so auto delete removed it in the first test run.
 
+## Final check of the 0.2.1 release build (2026-11-29)
+
+Same Mac, macOS 27.2.1. Commit `04ea4ba`, `Release build` run 46226107664, signed by the owner with the production key (`sign-release.js --publishable`, fingerprint `01deacfe...9adc0`). Every step used its own private state folder and a throwaway `HOME` under `/private/tmp`.
+
+| Step | Result |
+| --- | --- |
+| Signed output | Pass: all 9 packages match `SHA256SUMS`; `verify-release.js` verifies the installed offline `darwin-arm64` artifact; manifest capabilities `analysis: development-macos`, `cleanup: development-unqualified`, `service: disabled`; `--version` prints `omg 0.2.1`. |
+| `scripts/mac-check.sh --smoke` on `main` before the bump | Pass except the owner's local, uncommitted auto delete test in the analysis-only build (expected there). |
+| `qualify-delete.py` with the signed binary | Pass: 7 of 7. |
+| What a scan adds | Pass: a 20 MB `.pkg` and a 114 MB `.zip` in `Downloads` aged 59 days and an old project's `node_modules` were added to OMG Trash; `trash --add` of a lone `notes/.env.local` was refused as a credential or key file. A 20 MB `.dmg` was listed as protected (disk images stay refused). |
+| Upgrade | Not run by hand: no migration since 0.2.0 (schema 15); the `Install smoke test` upgrade from `v0.2.0` passed. |
+| `Install smoke test` | Pass: run 46227075311, `source=release`, draft `v0.2.1`, the fingerprint and `previous_tag=v0.2.0`, all eight jobs. |
+| Registry install | Pass: after publishing, `npm install oh-my-gigabytes@0.2.1` runs `omg 0.2.1` and `doctor` says `development-unqualified`. |
+
+Not done: the hands-on items of [mac-final-check.md](mac-final-check.md) (Full Disk Access, iCloud placeholders, an external drive, other terminal apps), turning auto delete on with the real launchd, and the interface by hand.
+
 ## Gates not passed
 
 No macOS older than 15, only one real Mac (Apple silicon, macOS 26 and 27), no Intel Mac, no iCloud placeholder inside a scanned folder, no Time Machine behaviour, no real USB drive or SMB share, no second terminal app, and no Apple notarization or code-signing identity. Full Disk Access and the CI-built package signed with the production key were checked on 2026-11-21. Auto delete (D16, [evidence.md](evidence.md)) has passed its tests on one Mac, but its launchd agent has not run after a real login, and its notification and battery check have not been seen on real hardware.
