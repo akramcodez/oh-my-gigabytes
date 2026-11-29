@@ -261,16 +261,27 @@ impl Index {
     }
     /// Paths of findings that need the wider permission beyond whole repositories and application
     /// data, which `one_at_a_time` decides: toolchains, downloads, copies, models and developer data.
+    /// Every finding counts, ignored ones included: a hidden or low-ranked download is still a
+    /// download, and missing one here would let it be deleted without that permission.
     fn toolchain_paths(&self, home: &Path) -> Result<Vec<Vec<u8>>> {
-        Ok(self
-            .findings_in(1000, 0, false, home)?
-            .into_iter()
-            .filter(|f| {
-                f.rule.category == "unused_toolchains"
-                    || super::AGED_CATEGORIES.contains(&f.rule.category.as_str())
-            })
-            .map(|f| f.entry.path)
-            .collect())
+        let mut out = Vec::new();
+        let mut offset = 0;
+        loop {
+            let page = self.findings_in(1000, offset, true, home)?;
+            if page.is_empty() {
+                break;
+            }
+            offset += page.len();
+            out.extend(
+                page.into_iter()
+                    .filter(|f| {
+                        f.rule.category == "unused_toolchains"
+                            || super::AGED_CATEGORIES.contains(&f.rule.category.as_str())
+                    })
+                    .map(|f| f.entry.path),
+            );
+        }
+        Ok(out)
     }
     fn standing_of(
         &self,

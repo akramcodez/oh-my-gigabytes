@@ -2,6 +2,19 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Auto delete checks every finding for the wider permission (2026-11-29)
+
+Since #65, downloads, copies, models and developer data in OMG Trash wait for the wider permission (`include_risky`) before auto delete takes them. `toolchain_paths` in `cleanup/auto.rs` decided which items those are from `findings_in(1000, 0, false, home)`, so it missed any such item that ranked past the first 1000 findings, or whose finding the user had ignored. Such an item was `Due` and auto delete would have deleted it without the wider permission. Never released: #65 is not in a published version.
+
+- `toolchain_paths` now reads every page of findings, ignored ones included (the full list is memoized, so the extra pages cost nothing).
+
+Verified on WSL2 (Ubuntu 24.04.3, kernel 5.15.167.4, ext4, Rust 1.95.0):
+- New test `an_ignored_download_in_omg_trash_still_needs_the_wider_permission` (`tests/cleanup.rs`): an old installer added to OMG Trash by hand with its finding ignored. Before the fix its standing was `Due`; now `NeedsPermission`, `auto_run` deletes nothing and the file stays.
+- A one-off reproduction, not committed because it needs about 12 GB: 1001 old 12 MB installers and one 11 MB installer in `Downloads` (reserved with `fallocate`), the 11 MB one added by hand. `findings_in` returned 1000 findings without it, and its standing was `Due`; with the fix it is `NeedsPermission`.
+- `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` in both builds; `cargo test --workspace --locked` and `--no-default-features`, all pass (`tests/cleanup.rs` 65); `python3 -m unittest discover -s tests -p 'test_*.py'` (8, 3 skipped).
+
+Not verified: the over-1000 case as a committed test (too much disk for CI); macOS and Windows outside CI.
+
 ## What a scan adds, written down (2026-11-28)
 
 Owner decision D17 in `docs/safety.md` states the three groups: refused (only what would break the system or cannot be replaced), listed only, and added by a scan. `cleanup::LISTED_ONLY_CATEGORIES` (`app_leftovers`, `container_storage`, `growth`, `large_files`, `unrecognized`, `unused_apps`) is new, and `Index::suggest` checks it before the other two sets, so a category is never suggested while it is in it. `AGED_LISTED_ONLY` is now public.
