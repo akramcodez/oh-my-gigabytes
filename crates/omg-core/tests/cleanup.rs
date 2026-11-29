@@ -2208,6 +2208,35 @@ fn big_downloads_and_models_unchanged_30_days_are_suggested_but_auto_delete_need
     assert!(h.join(".lmstudio/models/org/model.gguf").exists());
 }
 
+#[test]
+fn an_ignored_download_in_omg_trash_still_needs_the_wider_permission() {
+    let (home, state) = setup();
+    let h = home.path();
+    let forty_days_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(40 * 86_400);
+    write_bytes(&h.join("Downloads/old.pkg"), 20 << 20);
+    age(&h.join("Downloads/old.pkg"), forty_days_ago);
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    let finding = index
+        .findings_in(1000, 0, false, h)
+        .unwrap()
+        .into_iter()
+        .find(|f| f.entry.path == b"Downloads/old.pkg")
+        .unwrap();
+    assert_eq!(finding.rule.category, "old_downloads");
+    // Added by hand, then its finding hidden: it is still a download.
+    index.mark(b"Downloads/old.pkg", 20 << 20, h).unwrap();
+    index.ignore_finding(&finding, false).unwrap();
+    index.grant_auto_delete(1, false, true).unwrap();
+    backdate_marked(state.path(), 2);
+    assert_eq!(
+        index.auto_standing(h).unwrap()[0].1,
+        omg_core::cleanup::auto::Standing::NeedsPermission
+    );
+    assert_eq!(index.auto_run(h).unwrap().deleted, 0);
+    assert!(h.join("Downloads/old.pkg").exists());
+}
+
 fn platform_path(raw: &[u8]) -> std::path::PathBuf {
     std::path::PathBuf::from(String::from_utf8(raw.to_vec()).unwrap())
 }
