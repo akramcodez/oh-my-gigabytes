@@ -129,17 +129,16 @@ A user verifies a manual download with `sha256sum -c SHA256SUMS` in the download
 
 ## Current state
 
-Published: `0.2.0` (npm `latest` and GitHub Release `v0.2.0`, 2026-11-27), `0.1.0` (2026-11-21), `0.1.0-beta.2` (npm `beta`) and `0.1.0-beta.1`. `0.2.0` declares `cleanup: development-unqualified`. It adds auto delete (decision D16), the new detections, the Findings total, small-terminal layout and the scan animation (`CHANGELOG.md`), and fixes the known issues of `0.1.0`.
+Published: `0.2.1` (npm `latest` and GitHub Release `v0.2.1`, 2026-11-29), `0.2.0` (2026-11-27), `0.1.0` (2026-11-21), `0.1.0-beta.2` (npm `beta`) and `0.1.0-beta.1`. `0.2.1` declares `cleanup: development-unqualified`. It adds old downloads, copies, models and developer data to OMG Trash after 30 days (D17), refuses secret files on their own, lists application data only from 1 GB, refuses standard folders on every platform, and fixes the 0.2.0 gap for secret files (`CHANGELOG.md`).
 
-`0.2.0` was built by `Release build` run 45944007561 on `06919e2` and signed with the production key, fingerprint (`KEY-FINGERPRINT.txt`) `01deacfe588025e045419b57c4f39abd9f151294c8310e0a0dd28a18c9d9adc0`, unchanged since `0.1.0`. Checks before publishing:
-- Mac: the signed packages, installed and run by hand, including delete, an upgrade of an existing index and auto delete run end to end with a stand-in `launchctl` ([macos-evidence.md](macos-evidence.md)).
-- Windows 11 and WSL2 Ubuntu 24.04: the same binaries before signing (byte-identical to the signed packages), analysis and delete ([windows-evidence.md](windows-evidence.md), [linux-qualification.md](linux-qualification.md)).
-- `Install smoke test` run 45950214300 with `source=release`, `v0.2.0`, the fingerprint and `previous_tag=v0.1.0`: passed on all eight jobs.
-- After publishing, `npm install oh-my-gigabytes@0.2.0` from the registry ran `omg 0.2.0` on the Mac.
+`0.2.1` was built by `Release build` run 46226107664 on `04ea4ba` and signed with the production key, fingerprint (`KEY-FINGERPRINT.txt`) `01deacfe588025e045419b57c4f39abd9f151294c8310e0a0dd28a18c9d9adc0`, unchanged since `0.1.0`. Checks before publishing:
+- Mac: the signed offline package installed and run, `qualify-delete.py` 7 of 7, and what a scan adds ([macos-evidence.md](macos-evidence.md)).
+- `Install smoke test` run 46227075311 with `source=release`, `v0.2.1`, the fingerprint and `previous_tag=v0.2.0`: passed on all eight jobs.
+- After publishing, `npm install oh-my-gigabytes@0.2.1` from the registry ran `omg 0.2.1` on the Mac.
 
-Not done for `0.2.0`: the signed packages by hand on Windows and WSL2 (covered by the smoke test only), turning auto delete on and off with the real launchd, Task Scheduler or systemd, and the interface by hand on Windows.
+Not done for `0.2.1`: the signed packages by hand on Windows and WSL2 (covered by the smoke test only), the hands-on Mac items of [mac-final-check.md](mac-final-check.md), turning auto delete on and off with the real launchd, Task Scheduler or systemd, and the interface by hand.
 
-Gap found during the `0.2.0` checks, fixed after it: secret files without a protected folder name or extension (for example `credentials.json`, `~/.netrc`) were not refused by `policy::hard_protection`; they are now (`docs/evidence.md`, "Secret files refused"). The `0.2.0` release notes list it under known issues.
+Known issue: `.dmg` files stay protected as disk images, so old installers in that format are listed but never offered for deletion.
 
 ## Not passed yet
 
