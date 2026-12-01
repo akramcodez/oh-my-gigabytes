@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import DocShell, { DocLayout, type NavLink, Note, Shell } from "@/components/DocShell";
 import { GUIDES } from "@/lib/guides";
-import { SITE } from "@/lib/site";
+import { PERSON, SITE, WEBSITE } from "@/lib/site";
 
 export const dynamicParams = false;
 
@@ -40,11 +40,16 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
         description: guide.description,
         url: `${SITE}/guides/${guide.slug}`,
         inLanguage: "en",
+        dateModified: guide.updated,
+        author: { "@id": PERSON["@id"] },
+        isPartOf: { "@id": WEBSITE["@id"] },
       },
+      PERSON,
+      WEBSITE,
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "OMG", item: `${SITE}/` },
+          { "@type": "ListItem", position: 1, name: "Oh My Gigabytes", item: `${SITE}/` },
           { "@type": "ListItem", position: 2, name: "Guides", item: `${SITE}/guides` },
           { "@type": "ListItem", position: 3, name: guide.title, item: `${SITE}/guides/${guide.slug}` },
         ],

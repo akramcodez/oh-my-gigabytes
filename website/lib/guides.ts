@@ -1,9 +1,10 @@
 export type Block = { h?: string; p?: string[]; code?: string; list?: string[] };
-export type Guide = { slug: string; title: string; description: string; summary: string; blocks: Block[] };
+export type Guide = { slug: string; title: string; description: string; summary: string; updated: string; blocks: Block[] };
 
 export const GUIDES: Guide[] = [
   {
     slug: "find-what-is-using-disk-space",
+    updated: "2026-11-28",
     title: "Find what is using your disk space from the terminal",
     description:
       "How to see which folders take the most disk space on macOS and Linux with df and du, and how to get the same answer faster with an explained, keyboard-driven view.",
@@ -48,6 +49,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "clear-xcode-deriveddata",
+    updated: "2026-11-28",
     title: "How to clear Xcode DerivedData and free space on a Mac",
     description:
       "Where Xcode DerivedData, iOS DeviceSupport, Archives and simulators live, how much space they take, which are safe to delete and how to clear them.",
@@ -89,6 +91,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "delete-node-modules",
+    updated: "2026-11-28",
     title: "How to find and delete old node_modules folders",
     description:
       "Find every node_modules folder in your projects, see how much space each takes, delete the ones in projects you no longer work on, and reinstall when you need them.",
@@ -123,6 +126,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "docker-disk-space",
+    updated: "2026-11-28",
     title: "How to free disk space used by Docker",
     description:
       "See how much space Docker images, containers, volumes and build cache use, and remove the unused parts without losing volumes or running containers.",
@@ -160,6 +164,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "clear-package-manager-caches",
+    updated: "2026-11-28",
     title: "Clear npm, pip, Cargo, Go, Gradle and Homebrew caches",
     description:
       "Where package manager caches live on macOS, Linux and Windows, how big they get, and the command each tool provides to clean its own cache.",
