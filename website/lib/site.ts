@@ -1,8 +1,12 @@
 export const REPO = "https://github.com/akramcodez/oh-my-gigabytes";
 export const CREATOR = "@akramcodez";
 export const CREATOR_URL = "https://github.com/akramcodez";
+export const CREATOR_NAME = "Sk Akram";
+export const CREATOR_SITE = "https://akramcodez.com";
 export const NPM = "https://www.npmjs.com/package/oh-my-gigabytes";
 export const VERSION = "0.2.1";
+// Last real content change of the home page and docs, for the sitemap.
+export const UPDATED = "2026-11-29";
 export const INSTALL = "npm install -g oh-my-gigabytes";
 
 export const doc = (path: string) => `${REPO}/blob/main/${path}`;
@@ -17,6 +21,25 @@ export const SPONSOR_EMAIL = "skakram00zz@gmail.com";
 export const SPONSOR_PRICE = "$49.99";
 export const X_URL = "https://x.com/akramcodez";
 export const SPONSOR_CONTACT = X_URL;
+
+export const PERSON = {
+  "@type": "Person",
+  "@id": `${SITE}/#author`,
+  name: CREATOR_NAME,
+  alternateName: "akramcodez",
+  url: CREATOR_SITE,
+  sameAs: [CREATOR_URL, X_URL],
+};
+
+export const WEBSITE = {
+  "@type": "WebSite",
+  "@id": `${SITE}/#website`,
+  name: "Oh My Gigabytes",
+  alternateName: ["OMG", NAME],
+  url: `${SITE}/`,
+  inLanguage: "en",
+  publisher: { "@id": PERSON["@id"] },
+};
 
 const DODO_CHECKOUT = (process.env.NEXT_PUBLIC_DODO_CHECKOUT_URL ?? "https://checkout.dodopayments.com").replace(/\/$/, "");
 const DODO_PRODUCT = process.env.NEXT_PUBLIC_DODO_SPONSOR_PRODUCT ?? "";

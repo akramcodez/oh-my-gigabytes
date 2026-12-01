@@ -1,6 +1,6 @@
 import ThemeToggle from "@/components/ThemeToggle";
 import { banner } from "@/lib/banner";
-import { CREATOR, CREATOR_URL, NPM, REPO, SHOW_SPONSORS, VERSION, doc } from "@/lib/site";
+import { CREATOR, CREATOR_NAME, CREATOR_SITE, CREATOR_URL, NPM, REPO, SHOW_SPONSORS, VERSION, doc } from "@/lib/site";
 
 const FOOTER: { title: string; links: [string, string][] }[] = [
   {
@@ -45,7 +45,7 @@ export default function SiteFooter() {
       <div className="footer-top">
         <div className="footer-brand">
           <pre className="mark" aria-hidden="true">{`${mark1}\n${mark2}`}</pre>
-          <p className="footer-line">Your disk, explained.</p>
+          <p className="footer-line">Oh My Gigabytes. Your disk, explained.</p>
         </div>
         {FOOTER.map((col) => (
           <nav key={col.title} aria-label={col.title} className="footer-col">
@@ -62,7 +62,7 @@ export default function SiteFooter() {
       </div>
       <div className="footer-bottom">
         <p>
-          &copy; {new Date().getFullYear()} OMG contributors &middot; Built by <a href={CREATOR_URL}>{CREATOR}</a> &middot;
+          &copy; {new Date().getFullYear()} OMG contributors &middot; Built by <a href={CREATOR_SITE}>{CREATOR_NAME}</a> (<a href={CREATOR_URL}>{CREATOR}</a>) &middot;
           Licensed under <a href={doc("LICENSE-MIT")}>MIT</a> or <a href={doc("LICENSE-APACHE")}>Apache-2.0</a>
         </p>
         <div className="footer-end">

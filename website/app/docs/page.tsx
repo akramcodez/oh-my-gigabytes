@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import CopyCommand from "@/components/CopyCommand";
 import DocShell, { DocLayout, type NavLink, Note, Shell } from "@/components/DocShell";
-import { INSTALL, NAME, SITE, VERSION, doc } from "@/lib/site";
+import { INSTALL, NAME, PERSON, SITE, VERSION, WEBSITE, doc } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Docs: every omg command explained",
@@ -344,11 +344,19 @@ const NAV: NavLink[] = [
 
 const SCHEMA = {
   "@context": "https://schema.org",
-  "@type": "TechArticle",
-  headline: "Every omg command explained",
-  about: NAME,
-  url: `${SITE}/docs`,
-  inLanguage: "en",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      headline: "Every omg command explained",
+      about: NAME,
+      url: `${SITE}/docs`,
+      inLanguage: "en",
+      author: { "@id": PERSON["@id"] },
+      isPartOf: { "@id": WEBSITE["@id"] },
+    },
+    PERSON,
+    WEBSITE,
+  ],
 };
 
 function Options({ items, head = "Option" }: { items: Option[]; head?: string }) {

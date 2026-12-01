@@ -13,24 +13,32 @@ import SiteFooter from "@/components/SiteFooter";
 import { banner } from "@/lib/banner";
 import { LuBookOpen, LuGithub } from "react-icons/lu";
 import { SiNpm } from "react-icons/si";
-import { DESCRIPTION, INSTALL, NAME, NPM, REPO, SHOW_SPONSORS, SITE, VERSION, X_URL, doc } from "@/lib/site";
+import { DESCRIPTION, INSTALL, NAME, NPM, PERSON, REPO, SHOW_SPONSORS, SITE, VERSION, WEBSITE, X_URL, doc } from "@/lib/site";
 
 const SCHEMA = {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: NAME,
-  alternateName: "OMG",
-  description: DESCRIPTION,
-  url: SITE,
-  downloadUrl: NPM,
-  codeRepository: REPO,
-  sameAs: [REPO, NPM, X_URL],
-  softwareVersion: VERSION,
-  applicationCategory: "DeveloperApplication",
-  operatingSystem: "macOS, Linux, Windows",
-  license: ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
-  isAccessibleForFree: true,
-  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  "@graph": [
+    WEBSITE,
+    PERSON,
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${SITE}/#software`,
+      name: NAME,
+      alternateName: ["OMG", "Oh My Gigabytes", "oh-my-gigabytes"],
+      author: { "@id": PERSON["@id"] },
+      description: DESCRIPTION,
+      url: SITE,
+      downloadUrl: NPM,
+      codeRepository: REPO,
+      sameAs: [REPO, NPM, X_URL],
+      softwareVersion: VERSION,
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "macOS, Linux, Windows",
+      license: ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    },
+  ],
 };
 
 const NAV = [
@@ -310,7 +318,7 @@ export default async function Home() {
               <em>Take it back on your terms.</em>
             </h1>
             <p className="lede">
-              A free, open source disk space analyzer for developers, from the terminal. It finds the caches, build folders
+              Oh My Gigabytes (OMG) is a free, open source disk space analyzer for developers, from the terminal. It finds the caches, build folders
               and old toolchains filling your disk, and deletes only what you confirm.
             </p>
             <div className="hero-actions">

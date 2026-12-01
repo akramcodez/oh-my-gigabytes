@@ -4,11 +4,23 @@
 #[cfg(target_os = "macos")]
 use omg_core::scheduled::LABEL;
 use omg_core::scheduled::{Job, Scheduler, Spec};
-use std::{fs, os::unix::fs::PermissionsExt};
+use std::{
+    fs,
+    os::unix::fs::PermissionsExt,
+    sync::{Mutex, MutexGuard},
+};
+
+// A fake tool written while another test thread forks can stay open for writing in that child
+// until it execs, and running it then fails with ETXTBSY, so these tests run one at a time.
+fn serial() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 #[cfg(target_os = "macos")]
 #[test]
 fn enable_writes_a_marked_agent_and_disable_only_removes_ours() {
+    let _serial = serial();
     let dir = tempfile::tempdir().unwrap();
     let log = dir.path().join("calls.log");
     let tool = dir.path().join("launchctl");
@@ -76,6 +88,7 @@ fn fake_tool(dir: &std::path::Path, name: &str) -> (std::path::PathBuf, std::pat
 #[cfg(target_os = "linux")]
 #[test]
 fn auto_delete_timer_is_written_marked_and_only_ours_is_removed() {
+    let _serial = serial();
     let dir = tempfile::tempdir().unwrap();
     let (tool, log) = fake_tool(dir.path(), "systemctl");
     let units = dir.path().join("systemd/user");
@@ -114,6 +127,7 @@ fn auto_delete_timer_is_written_marked_and_only_ours_is_removed() {
 #[cfg(target_os = "macos")]
 #[test]
 fn auto_delete_agent_is_separate_from_the_daily_scan() {
+    let _serial = serial();
     let dir = tempfile::tempdir().unwrap();
     let (tool, _) = fake_tool(dir.path(), "launchctl");
     let agents = dir.path().join("LaunchAgents");
@@ -146,6 +160,7 @@ fn auto_delete_agent_is_separate_from_the_daily_scan() {
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn a_job_whose_omg_is_gone_is_reported() {
+    let _serial = serial();
     let dir = tempfile::tempdir().unwrap();
     let name = if cfg!(target_os = "macos") {
         "launchctl"
