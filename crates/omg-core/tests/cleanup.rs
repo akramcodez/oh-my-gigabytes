@@ -3305,3 +3305,221 @@ fn auto_delete_leaves_whole_repositories_unless_the_wider_permission_was_given()
     assert_eq!(outcome.deleted, 1, "{outcome:?}");
     assert!(!h.join("old").exists());
 }
+
+fn videos() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Movies"
+    } else {
+        "Videos"
+    }
+}
+
+fn app_support() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Library/Application Support"
+    } else {
+        ".config"
+    }
+}
+
+#[test]
+fn old_videos_in_personal_folders_are_listed_deletable_and_never_suggested() {
+    let (home, state) = setup();
+    let h = home.path();
+    let v = videos();
+    let mut files = vec![
+        format!("{v}/trip.mov"),
+        format!("{v}/fresh.mov"),
+        "Desktop/demo.mp4".into(),
+        "Documents/notes.txt".into(),
+        "Pictures/Photos Library.photoslibrary/originals/a.mov".into(),
+        format!("{v}/.hidden/b.mov"),
+        "rec.mov".into(),
+    ];
+    if cfg!(target_os = "macos") {
+        files.push(
+            "Library/Group Containers/group.com.apple.screencapture/ScreenRecordings/Recording.mov"
+                .into(),
+        );
+    }
+    for file in &files {
+        write_bytes(&h.join(file), 12 << 20);
+    }
+    let tiny = format!("{v}/tiny.mov");
+    write_bytes(&h.join(&tiny), 1 << 20);
+    for file in files.iter().chain([&tiny]) {
+        if *file != format!("{v}/fresh.mov") {
+            age(&h.join(file), days_ago(120));
+        }
+    }
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    index.suggest(h).unwrap();
+    let mut expected = vec![
+        b"Desktop/demo.mp4".to_vec(),
+        format!("{v}/trip.mov").into_bytes(),
+        b"rec.mov".to_vec(),
+    ];
+    if cfg!(target_os = "macos") {
+        expected.insert(
+            1,
+            b"Library/Group Containers/group.com.apple.screencapture/ScreenRecordings/Recording.mov"
+                .to_vec(),
+        );
+    }
+    assert_eq!(findings_of(&index, h, "old_media"), expected);
+    for finding in index.findings_in(1000, 0, false, h).unwrap() {
+        if finding.rule.discovery == "old_media" {
+            assert_ne!(finding.effective_tier, "protected", "{}", finding.reason);
+            assert!(
+                finding.reason.contains("unchanged for 120 days"),
+                "{}",
+                finding.reason
+            );
+        }
+    }
+    assert!(suggested(&index).is_empty());
+    let recording =
+        h.join("Library/Group Containers/group.com.apple.screencapture/ScreenRecordings");
+    if cfg!(target_os = "macos") {
+        let folder = omg_core::cleanup::gate(
+            h,
+            h,
+            &index
+                .findings_in(1000, 0, true, h)
+                .unwrap()
+                .into_iter()
+                .find(|f| f.entry.path.ends_with(b"Recording.mov"))
+                .unwrap()
+                .entry,
+        );
+        assert!(!matches!(folder, Gate::Denied(_)), "{folder:?}");
+        assert!(recording.exists());
+    }
+}
+
+#[test]
+fn copies_of_a_download_are_listed_keeping_the_one_outside_downloads() {
+    let (home, state) = setup();
+    let h = home.path();
+    write_bytes(&h.join("Downloads/clip.mov"), 15 << 20);
+    write_bytes(&h.join(videos()).join("clip (1).mov"), 15 << 20);
+    write_bytes(&h.join("Downloads/setup.zip"), 20 << 20);
+    write_bytes(&h.join("Downloads/setup copy.zip"), 21 << 20);
+    write_bytes(&h.join("Downloads/a.mov"), 15 << 20);
+    write_bytes(&h.join("Desktop/a copy 2.mov"), 15 << 20);
+    age(&h.join("Desktop/a copy 2.mov"), days_ago(3));
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    index.suggest(h).unwrap();
+    assert_eq!(
+        findings_of(&index, h, "duplicate_files"),
+        vec![b"Downloads/a.mov".to_vec(), b"Downloads/clip.mov".to_vec()]
+    );
+    assert!(suggested(&index).is_empty());
+}
+
+#[test]
+fn old_agent_worktrees_are_listed_and_build_output_inside_them_is_found() {
+    let (home, state) = setup();
+    let h = home.path();
+    let old = h.join("code/app/.claude/worktrees/old-task");
+    let new = h.join("code/app/.codex/worktrees/new-task");
+    for tree in [&old, &new] {
+        write_bytes(&tree.join(".git"), 40);
+        write_bytes(&tree.join("Cargo.toml"), 40);
+        write_bytes(&tree.join("target/debug/app"), 60 << 20);
+    }
+    write_bytes(&h.join(".claude/tools/node_modules/x/index.js"), 60 << 20);
+    write_bytes(&h.join(".claude/tools/package.json"), 40);
+    age(&old, days_ago(40));
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    assert_eq!(
+        findings_of(&index, h, "agent_worktrees"),
+        vec![b"code/app/.claude/worktrees/old-task".to_vec()]
+    );
+    assert_eq!(
+        findings_of(&index, h, "project_build_output"),
+        vec![b"code/app/.codex/worktrees/new-task/target".to_vec()]
+    );
+    for finding in index.findings_in(1000, 0, false, h).unwrap() {
+        if finding.rule.discovery == "agent_worktrees" {
+            assert_ne!(finding.effective_tier, "protected", "{}", finding.reason);
+            assert!(
+                finding.reason.contains("untouched for"),
+                "{}",
+                finding.reason
+            );
+        }
+    }
+}
+
+#[test]
+fn electron_builder_release_folders_are_build_output_even_in_an_active_repository() {
+    let (home, state) = setup();
+    let h = home.path();
+    for project in ["code/desk", "code/notes"] {
+        fs::create_dir_all(h.join(project).join(".git")).unwrap();
+        write_bytes(&h.join(project).join("package.json"), 40);
+        write_bytes(
+            &h.join(project).join("release/Desk-1.0-arm64.zip"),
+            60 << 20,
+        );
+    }
+    write_bytes(&h.join("code/desk/release/builder-debug.yml"), 40);
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    assert_eq!(
+        findings_of(&index, h, "project_build_output"),
+        vec![b"code/desk/release".to_vec()]
+    );
+    let finding = index
+        .findings_in(1000, 0, false, h)
+        .unwrap()
+        .into_iter()
+        .find(|f| f.entry.path == b"code/desk/release")
+        .unwrap();
+    assert_ne!(finding.effective_tier, "protected", "{}", finding.reason);
+}
+
+#[test]
+fn application_caches_go_to_omg_trash_and_other_app_data_is_listed_with_a_warning() {
+    let (home, state) = setup();
+    let h = home.path();
+    let app = h.join(app_support()).join("Electronish");
+    write_bytes(&app.join("Cache/Cache_Data/data_1"), 60 << 20);
+    write_bytes(&app.join("Partitions/main/Code Cache/js/index"), 60 << 20);
+    write_bytes(&app.join("backups/b1"), 120 << 20);
+    write_bytes(&app.join("small/s"), 1 << 20);
+    write_bytes(&app.join("Notes/Cache/n"), 60 << 20);
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    index.suggest(h).unwrap();
+    let base = format!("{}/Electronish", app_support());
+    let at = |rest: &str| format!("{base}/{rest}").into_bytes();
+    assert_eq!(
+        findings_of(&index, h, "app_data_caches"),
+        vec![at("Cache"), at("Partitions/main/Code Cache")]
+    );
+    assert_eq!(
+        findings_of(&index, h, "app_data_items"),
+        vec![at("backups")]
+    );
+    let mut trash = suggested(&index);
+    trash.sort();
+    assert_eq!(trash, vec![at("Cache"), at("Partitions/main/Code Cache")]);
+    if cfg!(target_os = "macos") {
+        let item = index
+            .findings_in(1000, 0, false, h)
+            .unwrap()
+            .into_iter()
+            .find(|f| f.rule.discovery == "app_data_items")
+            .unwrap();
+        assert!(
+            item.reason.contains("part of an application's own data"),
+            "{}",
+            item.reason
+        );
+    }
+}

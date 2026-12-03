@@ -7,12 +7,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod apps;
 mod downloads;
+mod media;
 mod projects;
 mod stores;
 mod toolchains;
 pub use apps::*;
 #[cfg(test)]
 use downloads::fold_digits;
+pub(crate) use media::APP_CACHE_NAMES;
+pub use media::OLD_MEDIA_DAYS;
 pub use projects::*;
 pub use stores::*;
 pub use toolchains::*;
@@ -21,7 +24,7 @@ pub const MAX_CATALOG: usize = 256 * 1024;
 const MAX_RULES: usize = 128;
 /// Builtin discovery kinds. A catalog can only refer to these. Only the store kinds take locations
 /// from a rule, and only as a validated `Store` inside the tool areas of the home folder.
-pub const DISCOVERIES: [&str; 50] = [
+pub const DISCOVERIES: [&str; 55] = [
     "npm_content_cache",
     "pip_cache",
     "uv_cache",
@@ -72,6 +75,11 @@ pub const DISCOVERIES: [&str; 50] = [
     "jetbrains_old_versions",
     "app_leftovers",
     "fast_growing",
+    "old_media",
+    "duplicate_files",
+    "agent_worktrees",
+    "app_data_caches",
+    "app_data_items",
 ];
 
 /// Logs and temporary files unchanged for this long are suggested.
@@ -515,7 +523,20 @@ pub fn category_of(discovery: &str) -> Option<&'static str> {
         "xcode_archives" | "android_avd" | "conda_envs" | "developer_stores" => "developer_data",
         "app_leftovers" => "app_leftovers",
         "fast_growing" => "growth",
+        "old_media" => "old_media",
+        "duplicate_files" => "duplicate_files",
+        "agent_worktrees" => "agent_worktrees",
+        "app_data_caches" => "app_caches",
+        "app_data_items" => "app_data",
         _ => return None,
+    })
+}
+
+/// How long a file has gone unchanged, for the explanation; `None` when its time is unknown.
+fn unchanged_note(entry: &Entry) -> Option<String> {
+    (entry.modified_ns > 0).then(|| {
+        let days = (now() - entry.modified_ns / 1_000_000_000).max(0) / 86_400;
+        format!("unchanged for {days} days")
     })
 }
 
@@ -903,6 +924,10 @@ impl Index {
                 .find(|r| r.discovery == kind)
         };
         let mut found: Vec<(&Rule, Vec<Vec<u8>>)> = Vec::new();
+        // Before build output, so a whole stale worktree is one finding.
+        if let Some(rule) = rule_of("agent_worktrees") {
+            found.push((rule, self.agent_worktrees(scan)?));
+        }
         if let Some(rule) = rule_of("project_build_output") {
             found.push((
                 rule,
@@ -920,6 +945,9 @@ impl Index {
         }
         if let Some(rule) = rule_of("editor_old_extensions") {
             found.push((rule, self.editor_old_extensions(scan, &root, &home)?));
+        }
+        if let Some(rule) = rule_of("app_data_caches") {
+            found.push((rule, self.app_data_caches(scan, &root, &home)?));
         }
         if cfg!(target_os = "macos")
             && let Some(rule) = rule_of("app_caches")
@@ -952,8 +980,17 @@ impl Index {
             let apps = installed_apps(&application_folders(&home));
             found.push((rule, self.app_leftovers(scan, &root, &home, &apps)?));
         }
+        if let Some(rule) = rule_of("app_data_items") {
+            found.push((rule, self.app_data_items(scan, &root, &home)?));
+        }
         if let Some(rule) = rule_of("old_installers") {
             found.push((rule, self.old_installers(scan, &root, &home)?));
+        }
+        if let Some(rule) = rule_of("duplicate_files") {
+            found.push((rule, self.duplicate_files(scan, &root, &home)?));
+        }
+        if let Some(rule) = rule_of("old_media") {
+            found.push((rule, self.old_media(scan, &root, &home)?));
         }
         let unrecognized = rule_of("unrecognized_store");
         for (rule, paths) in found {
@@ -976,7 +1013,10 @@ impl Index {
                 let activity = (rule.discovery == "project_build_output")
                     .then(|| self.output_activity(scan, &root, &path))
                     .transpose()?;
-                output.extend(assemble(rule, entry, subtree, None, activity)?);
+                let note = matches!(rule.discovery.as_str(), "old_media" | "duplicate_files")
+                    .then(|| unchanged_note(&entry))
+                    .flatten();
+                output.extend(assemble(rule, entry, subtree, note, activity)?);
             }
         }
         if let Some(rule) = rule_of("superseded_copies") {
@@ -1043,7 +1083,8 @@ impl Index {
                 {
                     continue; // already inside a directory finding's estimate
                 }
-                output.extend(assemble(rule, entry, None, None, None)?);
+                let note = unchanged_note(&entry);
+                output.extend(assemble(rule, entry, None, note, None)?);
             }
         }
         output.sort_by(|a, b| {
@@ -1359,7 +1400,7 @@ mod tests {
     #[test]
     fn strict_catalog_and_tier_contract() {
         let payload = include_str!("../../../catalog/bundled.toml");
-        assert_eq!(parse(payload).unwrap().rules.len(), 89);
+        assert_eq!(parse(payload).unwrap().rules.len(), 94);
         let claude = "roots = [\"~/.claude/projects\"]";
         assert!(payload.contains(claude));
         for bad in [

@@ -316,7 +316,7 @@ fn trash_path(index: &omg_core::index::Index, path: &std::path::Path) -> Result<
 /// The likely cause of unreadable folders where the platform has a known one (no paths named).
 fn gap_hint() -> &'static str {
     if cfg!(target_os = "macos") {
-        " macOS privacy protection can block folders such as Desktop, Documents and Downloads; allow your terminal app in System Settings › Privacy & Security (Files and Folders or Full Disk Access)."
+        " macOS privacy protection can block folders such as Desktop, Documents, Downloads and the Photos and Photo Booth libraries, so their sizes are missing; allow your terminal app in System Settings › Privacy & Security › Full Disk Access (or Files and Folders), then scan again."
     } else {
         ""
     }
