@@ -364,6 +364,11 @@ impl Index {
                     "forge.config.js",
                     "forge.config.ts",
                 ])?,
+                b"release" => {
+                    beside(&["package.json"])?
+                        && (exists(join(&path, "builder-debug.yml"))?
+                            || exists(join(&path, "builder-effective-config.yaml"))?)
+                }
                 b".cache" | b"public" => beside(&["gatsby-config.js", "gatsby-config.ts"])?,
                 b".docusaurus" => beside(&[
                     "docusaurus.config.js",
@@ -443,7 +448,9 @@ impl Index {
             // Projects live in ordinary folders. Hidden folders hold installed tools (nvm global
             // packages, editor servers, pnpm's own versions), whose dependencies are not stale
             // project output: deleting them would break the tool.
-            let hidden = parent
+            // An agent's worktree is an ordinary project checked out inside a tool folder.
+            let hidden = super::media::below_agent_worktree(&parent)
+                .unwrap_or(&parent)
                 .split(|b| *b == b'/')
                 .any(|part| part.first() == Some(&b'.'));
             if !evidence

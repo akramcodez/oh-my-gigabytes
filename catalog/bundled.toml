@@ -1080,6 +1080,121 @@ fixtures = ["old-dmg-positive", "recent-download-near-miss", "document-near-miss
 source = "https://github.com/akramcodez/oh-my-gigabytes/blob/main/docs/evidence.md"
 
 [[rules]]
+id = "os.media.old-video"
+name = "Old video in a personal folder"
+revision = 1
+platforms = ["linux", "macos", "windows"]
+tool_versions = ["unknown-inventory-only"]
+category = "old_media"
+tier = "review"
+action = "info"
+discovery = "old_media"
+explanation = "A video of 10 MB or more in the home folder, Desktop, Documents, Downloads, Movies, Videos, Pictures or the screen recordings folder, unchanged for 90 days. Videos inside a Photos, Music, TV, iMovie or Final Cut library are left out."
+side_effects = "The video is gone for good unless it is backed up or synced elsewhere."
+regeneration = "Nothing recreates it."
+warnings = ["Play it or check your backup before deleting: it may be the only copy."]
+preconditions = ["known_root", "metadata_only"]
+exclusions = ["protected", "cloud", "active_work"]
+privileges = "current-user"
+failure_behavior = "informational"
+compatibility = "inventory-only"
+deprecated = false
+fixtures = ["old-video-positive", "recent-video-near-miss", "photos-library-near-miss"]
+source = "https://github.com/akramcodez/oh-my-gigabytes/blob/main/docs/evidence.md"
+
+[[rules]]
+id = "os.media.duplicate-file"
+name = "Duplicate copy of a video or download"
+revision = 1
+platforms = ["linux", "macos", "windows"]
+tool_versions = ["unknown-inventory-only"]
+category = "duplicate_files"
+tier = "review"
+action = "info"
+discovery = "duplicate_files"
+explanation = "A video, installer or archive of 10 MB or more with the same size and the same name as another file in your personal folders, apart from a copy marker such as (1) or copy. One file of each group is kept: the one outside Downloads, then the oldest."
+side_effects = "This copy is gone; the kept copy stays."
+regeneration = "Copy the kept file again if you need two."
+warnings = ["Only names and sizes were compared, not contents: open both before deleting."]
+preconditions = ["known_root", "metadata_only"]
+exclusions = ["protected", "cloud", "active_work"]
+privileges = "current-user"
+failure_behavior = "informational"
+compatibility = "inventory-only"
+deprecated = false
+fixtures = ["copy-marker-positive", "different-size-near-miss"]
+source = "https://github.com/akramcodez/oh-my-gigabytes/blob/main/docs/evidence.md"
+
+[[rules]]
+id = "dev.agents.stale-worktree"
+name = "Old agent worktree"
+revision = 1
+platforms = ["linux", "macos", "windows"]
+tool_versions = ["unknown-inventory-only"]
+category = "agent_worktrees"
+tier = "review"
+action = "info"
+discovery = "agent_worktrees"
+explanation = "A Git worktree a coding agent made for one task (in .claude, .codex, .cursor or .gemini under worktrees), in which nothing changed for 30 days. Its build output is usually most of its size."
+side_effects = "Uncommitted changes in the worktree go with it, and Git keeps a stale worktree entry until git worktree prune."
+regeneration = "Ask the agent to start a new worktree, or check out the branch again."
+warnings = ["Commit or push anything you still want from it first."]
+preconditions = ["known_root", "metadata_only"]
+exclusions = ["protected", "cloud", "active_work"]
+privileges = "current-user"
+failure_behavior = "informational"
+compatibility = "inventory-only"
+deprecated = false
+fixtures = ["stale-worktree-positive", "recent-worktree-near-miss"]
+source = "https://git-scm.com/docs/git-worktree"
+
+[[rules]]
+id = "os.apps.data-cache"
+name = "Application browser cache"
+revision = 1
+platforms = ["linux", "macos", "windows"]
+tool_versions = ["unknown-inventory-only"]
+category = "app_caches"
+tier = "review"
+action = "info"
+discovery = "app_data_caches"
+explanation = "A cache of 50 MB or more that a desktop application built on Chromium, Electron or VS Code keeps in its data folder (Cache, Code Cache, GPUCache, ShaderCache, CachedData and the like). The application rebuilds it on its next launch."
+side_effects = "The application starts a little slower once and downloads some content again."
+regeneration = "The application recreates it."
+warnings = ["Quit the application first so it does not write to the cache while it is removed."]
+preconditions = ["known_root", "metadata_only"]
+exclusions = ["protected", "cloud", "active_work"]
+privileges = "current-user"
+failure_behavior = "informational"
+compatibility = "inventory-only"
+deprecated = false
+fixtures = ["electron-cache-positive", "settings-folder-near-miss"]
+source = "https://www.chromium.org/developers/design-documents/network-stack/disk-cache/"
+
+[[rules]]
+id = "os.apps.data-item"
+name = "Large part of an application's data"
+revision = 1
+platforms = ["linux", "macos", "windows"]
+tool_versions = ["unknown-inventory-only"]
+category = "app_data"
+tier = "info"
+action = "info"
+discovery = "app_data_items"
+explanation = "A file or folder of 100 MB or more inside an application's own data folder that is not a known cache. It can hold the application's settings, history, downloads or offline files."
+side_effects = "The application may lose settings, history or files you made in it, or need you to sign in again."
+regeneration = "Some applications download it again; anything you made in the application is lost."
+warnings = ["Only listed to explain the space. Check what the application keeps there before deleting."]
+preconditions = ["known_root", "metadata_only"]
+exclusions = ["protected", "cloud", "active_work"]
+privileges = "current-user"
+failure_behavior = "informational"
+compatibility = "inventory-only"
+deprecated = false
+fixtures = ["large-app-data-positive", "small-app-data-near-miss"]
+source = "https://github.com/akramcodez/oh-my-gigabytes/blob/main/docs/evidence.md"
+
+[[rules]]
 id = "dev.gradle.wrapper-dist"
 name = "Old Gradle distribution"
 revision = 1

@@ -15,10 +15,14 @@ fn every_catalog_category_is_suggested_aged_or_listed_only_on_purpose() {
     assert_eq!(
         listed,
         BTreeSet::from([
+            "agent_worktrees",
+            "app_data",
             "app_leftovers",
             "container_storage",
+            "duplicate_files",
             "growth",
             "large_files",
+            "old_media",
             "unrecognized",
             "unused_apps",
         ])

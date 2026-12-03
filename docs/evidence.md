@@ -2,6 +2,25 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Old videos, duplicate files, agent worktrees, release output, application caches (2026-12-03)
+
+Owner decision 2026-12-03 in `docs/safety.md`. New discovery kinds in `catalog/media.rs`:
+
+- `old_media` (listed only): videos of 10 MB+ unchanged 90 days directly in the home folder, in Desktop, Documents, Downloads, Movies or Videos and Pictures, and on macOS in the screen recordings folder; never inside an app package such as a Photos library or a hidden folder. `policy::private_library` no longer protects files directly in `group.com.apple.screencapture/ScreenRecordings`.
+- `duplicate_files` (listed only): files of the same size whose names match after removing ` (n)`, ` copy` and ` copy n`; the one outside Downloads, then the oldest, then the shortest path is kept.
+- `agent_worktrees` (listed only): Git worktrees (a `.git` file at the root) under `.claude`, `.codex`, `.cursor` and `.gemini`, unchanged 30 days. Build output inside an agent worktree is now found even though a parent folder is hidden.
+- `project_build_output` also takes `release` beside `package.json` when it holds `builder-debug.yml` or `builder-effective-config.yaml` (electron-builder output), even in an active repository.
+- `app_data_caches` (category `app_caches`, suggested): named cache folders inside application data, deleted as a cache. `app_data_items` (category `app_data`, listed only): other direct items of 100 MB+ of an app folder; on macOS every path in `Application Support` gets a warning.
+- Findings of `old_media`, `duplicate_files` and `large_file` say how long they have been unchanged. The macOS partial-scan hint names the Photos and Photo Booth libraries and Full Disk Access.
+
+Not added: project `.cache` folders of downloaded data, because nothing in a listing proves they are only a cache.
+
+Tests (`tests/cleanup.rs`): `old_videos_in_personal_folders_are_listed_deletable_and_never_suggested`, `copies_of_a_download_are_listed_keeping_the_one_outside_downloads`, `old_agent_worktrees_are_listed_and_build_output_inside_them_is_found`, `electron_builder_release_folders_are_build_output_even_in_an_active_repository`, `application_caches_go_to_omg_trash_and_other_app_data_is_listed_with_a_warning`; `tests/suggestions.rs` checks the ten listed-only categories.
+
+Environment: macOS 27.2.1 (Darwin 27.2.0), Apple silicon, APFS, Rust 1.95.0, Node 22. Verification: `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings`; `cargo test --workspace --locked` all pass (`tests/cleanup.rs` 73); `python3 -m unittest discover -s tests -p 'test_*.py'` OK (3 skipped); `node --test packages/oh-my-gigabytes/test/release.test.js` 21 passed. A read-only release build run against the owner's home folder with a private state directory found a 2.6 GB `target` in an agent worktree, a 1.1 GB electron-builder `release` folder, application caches of 0.4 to 1.2 GB, application data items with `flow.sqlite` still protected, screen recordings as deletable and both Downloads copies of a video kept elsewhere in the home folder.
+
+Not passed yet: no video on that Mac was 90 days old, so `old_media` was seen only in tests; Linux and Windows run only in CI.
+
 ## Auto delete checks every finding for the wider permission (2026-11-29)
 
 Since #65, downloads, copies, models and developer data in OMG Trash wait for the wider permission (`include_risky`) before auto delete takes them. `toolchain_paths` in `cleanup/auto.rs` decided which items those are from `findings_in(1000, 0, false, home)`, so it missed any such item that ranked past the first 1000 findings, or whose finding the user had ignored. Such an item was `Due` and auto delete would have deleted it without the wider permission. Never released: #65 is not in a published version.

@@ -567,6 +567,18 @@ fn private_library(parts: &[String]) -> bool {
         return false;
     };
     let below = &parts[at + 1..];
+    // Owner decision 2026-12-03: a recording Screenshot saved is the user's own file, like one on
+    // the Desktop; the folder and anything nested stay protected.
+    if below.len() == 4
+        && below[..3]
+            == [
+                "group containers",
+                "group.com.apple.screencapture",
+                "screenrecordings",
+            ]
+    {
+        return false;
+    }
     match below.first().map(String::as_str) {
         Some(
             "mail" | "messages" | "safari" | "calendars" | "cookies" | "containers"

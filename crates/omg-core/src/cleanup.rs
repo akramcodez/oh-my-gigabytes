@@ -180,11 +180,15 @@ pub const AGED_SUGGESTION_DAYS: i64 = 30;
 /// Signed release builds and environments that often cannot be rebuilt exactly: listed only.
 pub const AGED_LISTED_ONLY: [&str; 2] = ["xcode_archives", "conda_envs"];
 /// Categories a scan never adds to OMG Trash (owner decision 2026-11-28 in `docs/safety.md`).
-pub const LISTED_ONLY_CATEGORIES: [&str; 6] = [
+pub const LISTED_ONLY_CATEGORIES: [&str; 10] = [
+    "agent_worktrees",
+    "app_data",
     "app_leftovers",
     "container_storage",
+    "duplicate_files",
     "growth",
     "large_files",
+    "old_media",
     "unrecognized",
     "unused_apps",
 ];
@@ -363,6 +367,9 @@ fn is_cache_root(absolute: &Path, home: &Path) -> bool {
     {
         return true;
     }
+    if app_data_cache(absolute, home) {
+        return true;
+    }
     crate::catalog::DISCOVERIES
         .iter()
         .filter_map(|kind| crate::catalog::discovery_root(kind, home))
@@ -384,7 +391,40 @@ fn app_data_folder(absolute: &Path, home: &Path) -> bool {
     })
 }
 
+/// A Chromium, Electron or VS Code cache in an application's data folder, directly or in a profile.
+fn app_data_cache(absolute: &Path, home: &Path) -> bool {
+    crate::catalog::app_data_parents(home).iter().any(|parent| {
+        let Ok(below) = absolute.strip_prefix(parent) else {
+            return false;
+        };
+        let parts: Vec<String> = below
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        let placed = match parts.len() {
+            2 => true,
+            4 => parts[1] == "Partitions" || parts[1] == "User Data",
+            _ => false,
+        };
+        placed
+            && !crate::catalog::APP_DATA_SKIP.contains(&parts[0].to_lowercase().as_str())
+            && crate::catalog::APP_CACHE_NAMES.contains(&parts[parts.len() - 1].as_str())
+    })
+}
+
+/// Something inside an application's data folder on macOS, where the folder holds nothing else.
+fn inside_app_data(absolute: &Path, home: &Path) -> bool {
+    cfg!(target_os = "macos")
+        && crate::catalog::app_data_parents(home).iter().any(|parent| {
+            absolute
+                .strip_prefix(parent)
+                .is_ok_and(|below| below.components().count() >= 2)
+        })
+}
+
 const APP_DATA: &str = "an application's own data: its settings, sign-ins and offline files go with it, and it starts fresh next time";
+
+const APP_DATA_PART: &str = "part of an application's own data: the application may lose settings, history or files made in it";
 
 /// Live (identity, creation time) of a root-relative path, read without following links.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -487,8 +527,14 @@ fn proven_build_output(absolute: &Path) -> bool {
                 })
         }),
         Some(".swiftpm") => beside("Package.swift") && !absolute.join("configuration").exists(),
+        Some("release") => beside("package.json") && electron_builder_output(absolute),
         _ => false,
     }
+}
+
+/// electron-builder writes one of these files into every output folder it fills.
+pub(crate) fn electron_builder_output(dir: &Path) -> bool {
+    dir.join("builder-debug.yml").is_file() || dir.join("builder-effective-config.yaml").is_file()
 }
 
 /// Folders the system and its apps expect to exist in a home, by platform, folded and joined with
@@ -655,6 +701,8 @@ pub fn verdict(
             Verdict {
                 gate: if !cache && app_data_folder(&absolute, home) {
                     Gate::Warn(APP_DATA.into())
+                } else if !cache && inside_app_data(&absolute, home) {
+                    Gate::Warn(APP_DATA_PART.into())
                 } else if let Some(days) = old_project {
                     Gate::Warn(format!(
                         "project folder untouched for {days} days; its local files, such as .env files and keys, go with it"
