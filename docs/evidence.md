@@ -2,6 +2,17 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Full feature pass: worktree totals and OMG Trash warning tags (2026-12-03)
+
+Environment: macOS on one Apple silicon Mac, a debug build, a throwaway home folder and a private state directory (fixture: Electron app caches and `IndexedDB`, old and fresh videos, a screen recording, duplicate copies, a stale `.claude/worktrees/agent-a1` with `target`, an electron-builder `release`). Every CLI command (`scan`, `status`, `tree`, `findings --offset`, `trash --add/--remove/--refresh`, `ignores`, `cleanup --dry-run`, `history`, `clean`, `grew`, `unexplained`, `trends`, `doctor`, `catalog status/draft`, `theme`, `schedule status`, `auto-delete status`, `docker`, `prune`) and every interface view (Overview, Browse, Findings with details, OMG Trash, Deleted, options menu, shortcuts) were run through a pseudo-terminal.
+
+Two bugs fixed:
+
+- A stale agent worktree was counted twice: its `target` became a `stale_dependencies` finding before the worktree itself was found, so the worktree finding contained it and the explained total in `omg status`, Overview and Findings was too high (473.01 MiB explained for 413 MiB of data in the fixture). `Index::findings_in` now finds agent worktrees before stale dependencies; the fixture reports 413.01 MiB. Test: `a_stale_agent_worktree_is_one_finding_and_its_output_is_not_counted_again` (fails on the previous code).
+- OMG Trash rows tagged every warned item "in a Git repo", including application data, old projects and iCloud folders. The tag now follows the warning (`warning_tag` in `tui/render.rs`, unit tested).
+
+Commands: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` (default and `--no-default-features`), `TMPDIR=$(cd "$TMPDIR" && pwd -P) OMG_REQUIRE_DISK_IMAGES=1 cargo test --workspace --locked`, the PTY tests and `node --test packages/oh-my-gigabytes/test/release.test.js`. Not verified here: Linux and Windows (CI only), Docker removal (no engine running).
+
 ## Old videos, duplicate files, agent worktrees, release output, application caches (2026-12-03)
 
 Owner decision 2026-12-03 in `docs/safety.md`. New discovery kinds in `catalog/media.rs`:

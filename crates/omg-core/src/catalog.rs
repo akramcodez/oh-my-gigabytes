@@ -894,6 +894,28 @@ impl Index {
                 output.extend(assemble(rule, entry, subtree, None, None)?);
             }
         }
+        // Before stale dependencies and build output, so a whole stale worktree is one finding.
+        if let Some(rule) = catalog
+            .rules
+            .iter()
+            .filter(applicable)
+            .find(|r| r.discovery == "agent_worktrees")
+        {
+            for path in self.agent_worktrees(scan)? {
+                if directory_roots
+                    .iter()
+                    .any(|d| policy::inside(&path, d, true))
+                {
+                    continue;
+                }
+                let Some(entry) = self.entry_at(scan, &path)? else {
+                    continue;
+                };
+                directory_roots.push(entry.path.clone());
+                let subtree = self.subtree(&entry.path)?;
+                output.extend(assemble(rule, entry, subtree, None, None)?);
+            }
+        }
         if let Some(rule) = catalog
             .rules
             .iter()
@@ -924,10 +946,6 @@ impl Index {
                 .find(|r| r.discovery == kind)
         };
         let mut found: Vec<(&Rule, Vec<Vec<u8>>)> = Vec::new();
-        // Before build output, so a whole stale worktree is one finding.
-        if let Some(rule) = rule_of("agent_worktrees") {
-            found.push((rule, self.agent_worktrees(scan)?));
-        }
         if let Some(rule) = rule_of("project_build_output") {
             found.push((
                 rule,
