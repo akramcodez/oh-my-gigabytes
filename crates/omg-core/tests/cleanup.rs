@@ -3306,6 +3306,14 @@ fn auto_delete_leaves_whole_repositories_unless_the_wider_permission_was_given()
     assert!(!h.join("old").exists());
 }
 
+fn videos() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Movies"
+    } else {
+        "Videos"
+    }
+}
+
 fn app_support() -> &'static str {
     if cfg!(target_os = "macos") {
         "Library/Application Support"
@@ -3318,26 +3326,29 @@ fn app_support() -> &'static str {
 fn old_videos_in_personal_folders_are_listed_deletable_and_never_suggested() {
     let (home, state) = setup();
     let h = home.path();
+    let v = videos();
     let mut files = vec![
-        "Movies/trip.mov",
-        "Movies/fresh.mov",
-        "Desktop/demo.mp4",
-        "Documents/notes.txt",
-        "Pictures/Photos Library.photoslibrary/originals/a.mov",
-        "Movies/.hidden/b.mov",
-        "rec.mov",
+        format!("{v}/trip.mov"),
+        format!("{v}/fresh.mov"),
+        "Desktop/demo.mp4".into(),
+        "Documents/notes.txt".into(),
+        "Pictures/Photos Library.photoslibrary/originals/a.mov".into(),
+        format!("{v}/.hidden/b.mov"),
+        "rec.mov".into(),
     ];
     if cfg!(target_os = "macos") {
         files.push(
-            "Library/Group Containers/group.com.apple.screencapture/ScreenRecordings/Recording.mov",
+            "Library/Group Containers/group.com.apple.screencapture/ScreenRecordings/Recording.mov"
+                .into(),
         );
     }
     for file in &files {
         write_bytes(&h.join(file), 12 << 20);
     }
-    write_bytes(&h.join("Movies/tiny.mov"), 1 << 20);
-    for file in files.iter().chain(&["Movies/tiny.mov"]) {
-        if *file != "Movies/fresh.mov" {
+    let tiny = format!("{v}/tiny.mov");
+    write_bytes(&h.join(&tiny), 1 << 20);
+    for file in files.iter().chain([&tiny]) {
+        if *file != format!("{v}/fresh.mov") {
             age(&h.join(file), days_ago(120));
         }
     }
@@ -3346,7 +3357,7 @@ fn old_videos_in_personal_folders_are_listed_deletable_and_never_suggested() {
     index.suggest(h).unwrap();
     let mut expected = vec![
         b"Desktop/demo.mp4".to_vec(),
-        b"Movies/trip.mov".to_vec(),
+        format!("{v}/trip.mov").into_bytes(),
         b"rec.mov".to_vec(),
     ];
     if cfg!(target_os = "macos") {
@@ -3392,7 +3403,7 @@ fn copies_of_a_download_are_listed_keeping_the_one_outside_downloads() {
     let (home, state) = setup();
     let h = home.path();
     write_bytes(&h.join("Downloads/clip.mov"), 15 << 20);
-    write_bytes(&h.join("Movies/clip (1).mov"), 15 << 20);
+    write_bytes(&h.join(videos()).join("clip (1).mov"), 15 << 20);
     write_bytes(&h.join("Downloads/setup.zip"), 20 << 20);
     write_bytes(&h.join("Downloads/setup copy.zip"), 21 << 20);
     write_bytes(&h.join("Downloads/a.mov"), 15 << 20);
