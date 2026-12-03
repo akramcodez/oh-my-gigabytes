@@ -1100,8 +1100,8 @@ fn trash(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lines 
                     .map(|s| auto_tag(s, state.now))
                 {
                     tag
-                } else if item.warning.is_some() {
-                    "  ⚠ in a Git repo".into()
+                } else if let Some(warning) = &item.warning {
+                    warning_tag(warning).into()
                 } else if item.source == "auto" {
                     "  · suggested by scan (you did not add this)".into()
                 } else {
@@ -1112,6 +1112,20 @@ fn trash(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lines 
         ]));
     }
     out
+}
+
+fn warning_tag(warning: &str) -> &'static str {
+    if warning.contains("Git repository") {
+        "  ⚠ in a Git repo"
+    } else if warning.contains("application's own data") {
+        "  ⚠ application data"
+    } else if warning.starts_with("project folder") {
+        "  ⚠ old project"
+    } else if warning.contains("iCloud") {
+        "  ⚠ may sync with iCloud"
+    } else {
+        "  ⚠ see warning"
+    }
 }
 
 fn auto_tag(standing: &omg_core::cleanup::auto::Standing, now: i64) -> Cow<'static, str> {
@@ -1305,4 +1319,32 @@ fn help(theme: &Theme, wsl: bool) -> Lines {
 
 fn summary_volume(state: &AppState) -> Option<(u64, u64)> {
     state.summary.as_ref().and_then(|s| s.volume)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::warning_tag;
+
+    #[test]
+    fn trash_rows_name_the_warning_they_carry() {
+        assert_eq!(
+            warning_tag(
+                "build/dependency folder of the Git repository at /h/x; its tool recreates it"
+            ),
+            "  ⚠ in a Git repo"
+        );
+        assert_eq!(
+            warning_tag("part of an application's own data: the application may lose settings"),
+            "  ⚠ application data"
+        );
+        assert_eq!(
+            warning_tag("project folder untouched for 90 days; its local files go with it"),
+            "  ⚠ old project"
+        );
+        assert_eq!(
+            warning_tag("if Desktop and Documents sync with iCloud, this also removes it"),
+            "  ⚠ may sync with iCloud"
+        );
+        assert_eq!(warning_tag("something new"), "  ⚠ see warning");
+    }
 }

@@ -3456,6 +3456,39 @@ fn old_agent_worktrees_are_listed_and_build_output_inside_them_is_found() {
 }
 
 #[test]
+fn a_stale_agent_worktree_is_one_finding_and_its_output_is_not_counted_again() {
+    let (home, state) = setup();
+    let h = home.path();
+    let tree = h.join(".claude/worktrees/agent-a1");
+    write_bytes(&tree.join(".git"), 40);
+    write_bytes(&tree.join("Cargo.toml"), 40);
+    write_bytes(&tree.join("src/main.rs"), 40);
+    write_bytes(&tree.join("target/debug/app"), 60 << 20);
+    age(&tree, days_ago(40));
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    assert_eq!(
+        findings_of(&index, h, "agent_worktrees"),
+        vec![b".claude/worktrees/agent-a1".to_vec()]
+    );
+    let paths: Vec<Vec<u8>> = index
+        .findings_in(1000, 0, false, h)
+        .unwrap()
+        .into_iter()
+        .map(|f| f.entry.path)
+        .collect();
+    for path in &paths {
+        assert!(
+            !paths
+                .iter()
+                .any(|other| other != path && path.starts_with(&[other.as_slice(), b"/"].concat())),
+            "{} is inside another finding",
+            String::from_utf8_lossy(path)
+        );
+    }
+}
+
+#[test]
 fn electron_builder_release_folders_are_build_output_even_in_an_active_repository() {
     let (home, state) = setup();
     let h = home.path();
