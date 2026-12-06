@@ -9,6 +9,7 @@ use std::{
     sync::{Arc, atomic::AtomicBool},
 };
 mod tui;
+mod web;
 
 /// Rust reports an MSYS or Cygwin pty (mintty) as a terminal, but it is a pipe: the console the
 /// interface reads keys from never sees them, and mintty echoes them instead.
@@ -84,6 +85,15 @@ enum Command {
         /// Take a path back out of OMG Trash
         #[arg(long, value_name = "PATH")]
         remove: Vec<PathBuf>,
+    },
+    /// Open the interface in your browser, served on 127.0.0.1 only
+    Web {
+        /// Port to listen on (0 picks a free one)
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+        /// Print the link without opening a browser
+        #[arg(long)]
+        no_open: bool,
     },
     /// Finish removing rows of superseded scans (housekeeping; scans only prune for a few seconds)
     Prune,
@@ -840,6 +850,9 @@ fn run() -> Result<()> {
         },
         None => {
             tui::run(index)?;
+        }
+        Some(Command::Web { port, no_open }) => {
+            web::run(index, port, !no_open)?;
         }
         _ => unreachable!(),
     }

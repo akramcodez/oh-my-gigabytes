@@ -983,7 +983,7 @@ fn findings(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lin
 }
 
 /// The list shows only the gist of a reason; the details view keeps all of it.
-fn brief(reason: &str) -> String {
+pub(crate) fn brief(reason: &str) -> String {
     let first = reason.split(". ").next().unwrap_or(reason);
     let mut out = String::new();
     let mut depth = 0usize;

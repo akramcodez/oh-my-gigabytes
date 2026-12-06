@@ -1,8 +1,8 @@
 //! Keyboard-first terminal UI. A worker thread (`worker.rs`) owns the index; this thread only
 //! handles keys, keeps an in-memory `AppState`, and redraws when something changed.
-mod render;
+pub(crate) mod render;
 pub(crate) mod theme;
-mod worker;
+pub(crate) mod worker;
 
 use anyhow::Result;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
@@ -27,7 +27,7 @@ use worker::{Request, Response, Summary};
 /// Whether this build on this platform can delete at all (the analysis-only build cannot).
 /// Delete keys and menu entries are hidden when it cannot; `cleanup.rs` refuses regardless.
 /// What a Docker plan never touches, in one line.
-fn docker_kept(report: &omg_core::docker::Report) -> String {
+pub(crate) fn docker_kept(report: &omg_core::docker::Report) -> String {
     format!(
         "Kept: {} volume(s) ({}), {} running container(s), images in use.",
         report.volumes,
@@ -79,7 +79,7 @@ pub fn delete_available() -> bool {
 const DISK_REFRESH: Duration = Duration::from_secs(2);
 
 /// Why a delete freed less than the index expected, when that is what happened.
-fn space_note(estimated: u64, observed: Option<i64>) -> &'static str {
+pub(crate) fn space_note(estimated: u64, observed: Option<i64>) -> &'static str {
     match observed {
         Some(change)
             if estimated >= 1 << 20

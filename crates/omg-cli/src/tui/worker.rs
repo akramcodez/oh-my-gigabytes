@@ -10,7 +10,7 @@ use omg_core::{
     rollup::{Child, Totals},
 };
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, channel},
 };
 
@@ -134,7 +134,7 @@ pub enum Response {
     Error(String),
 }
 
-fn summary(index: &Index) -> anyhow::Result<Summary> {
+pub(crate) fn summary(index: &Index) -> anyhow::Result<Summary> {
     let status = index.status()?;
     let rollups = index.rollups_available()?;
     Ok(Summary {
@@ -175,8 +175,97 @@ fn summary(index: &Index) -> anyhow::Result<Summary> {
     })
 }
 
+pub(crate) fn row_marks(index: &Index, home: &Path, children: &[Child]) -> Vec<RowMark> {
+    children
+        .iter()
+        .map(|child| match index.entry(&child.path) {
+            Ok(Some(entry)) => match index.verdict_for(&entry, home) {
+                Ok(v) => match (v.gate, v.kind) {
+                    (Gate::Denied(why), _) => RowMark::Locked(why),
+                    (Gate::Warn(why), _) => RowMark::Warn(why),
+                    (Gate::Allowed, Kind::Cache) => RowMark::Regenerable,
+                    (Gate::Allowed, _) => RowMark::Deletable,
+                },
+                Err(e) => RowMark::Locked(e.to_string()),
+            },
+            _ => RowMark::Locked("not in the index".into()),
+        })
+        .collect()
+}
+
+/// Add to OMG Trash and prepare a one-item delete plan. Returns the plan and the ids to take back
+/// out of OMG Trash if the user cancels.
+pub(crate) fn stage_delete(
+    index: &mut Index,
+    home: &Path,
+    path: &[u8],
+    allocated: u64,
+) -> anyhow::Result<(DeletePlan, Vec<i64>)> {
+    let existed = index.marked()?.iter().any(|m| m.path == path);
+    index.mark(path, allocated, home)?;
+    let id = index
+        .marked()?
+        .into_iter()
+        .find(|m| m.path == path)
+        .map(|m| m.id)
+        .ok_or_else(|| anyhow::anyhow!("could not stage the item"))?;
+    // Staging is undone when the review cannot proceed, so a failed or empty review never leaves
+    // an item behind in OMG Trash.
+    let plan = match index.prepare_delete(&[id], home) {
+        Ok(plan) => plan,
+        Err(error) => {
+            if !existed {
+                index.unmark(id)?;
+            }
+            return Err(error);
+        }
+    };
+    // A folder that can still be deleted around its protected items stays staged for that choice;
+    // cancelling takes it back out.
+    if plan.items.is_empty() && plan.keepable.is_empty() && !existed {
+        index.unmark(id)?;
+    }
+    Ok((plan, if existed { vec![] } else { vec![id] }))
+}
+
+pub(crate) fn grant_auto_delete(
+    index: &mut Index,
+    home: &Path,
+    days: u32,
+    risky: bool,
+    plugged_in_only: bool,
+) -> anyhow::Result<String> {
+    use omg_core::scheduled::{Job, Scheduler, Spec};
+    index.grant_auto_delete(days, risky, plugged_in_only)?;
+    let spec = Spec {
+        job: Job::AutoDelete,
+        executable: std::env::current_exe()?,
+        state_dir: index.state.clone(),
+        hour: 0,
+    };
+    if let Err(error) = Scheduler::for_job(home, Job::AutoDelete).and_then(|s| s.enable(&spec)) {
+        index.revoke_auto_delete()?;
+        anyhow::bail!("auto delete stays off: {error:#}");
+    }
+    Ok(format!(
+        "Auto delete on: after {} in OMG Trash.",
+        super::period_name(days)
+    ))
+}
+
+pub(crate) fn auto_delete_off(index: &mut Index, home: &Path) -> anyhow::Result<String> {
+    use omg_core::scheduled::{Job, Scheduler};
+    index.revoke_auto_delete()?;
+    Ok(
+        match Scheduler::for_job(home, Job::AutoDelete).and_then(|s| s.disable()) {
+            Ok(_) => "Auto delete off.".into(),
+            Err(error) => format!("Auto delete off. Its idle job stays ({error:#})."),
+        },
+    )
+}
+
 /// Auto delete is on but its job runs an omg that is gone, so no run would ever start.
-fn missing_job_warning(index: &Index, home: &std::path::Path) -> Option<String> {
+pub(crate) fn missing_job_warning(index: &Index, home: &std::path::Path) -> Option<String> {
     use omg_core::scheduled::{Job, Scheduler};
     if !index.auto_delete().ok()?.active() {
         return None;
@@ -223,21 +312,7 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                         Request::Dir(path) => {
                             let children = index.children(&path, 500, 0)?;
                             let total = index.subtree(&path)?;
-                            let marks = children
-                                .iter()
-                                .map(|child| match index.entry(&child.path) {
-                                    Ok(Some(entry)) => match index.verdict_for(&entry, &home) {
-                                        Ok(v) => match (v.gate, v.kind) {
-                                            (Gate::Denied(why), _) => RowMark::Locked(why),
-                                            (Gate::Warn(why), _) => RowMark::Warn(why),
-                                            (Gate::Allowed, Kind::Cache) => RowMark::Regenerable,
-                                            (Gate::Allowed, _) => RowMark::Deletable,
-                                        },
-                                        Err(e) => RowMark::Locked(e.to_string()),
-                                    },
-                                    _ => RowMark::Locked("not in the index".into()),
-                                })
-                                .collect();
+                            let marks = row_marks(&index, &home, &children);
                             send(Response::Dir {
                                 path,
                                 children,
@@ -303,36 +378,12 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                             });
                         }
                         Request::DeleteNow { path, allocated } => {
-                            let existed = index.marked()?.iter().any(|m| m.path == path);
-                            index.mark(&path, allocated, &home)?;
-                            let id = index
-                                .marked()?
-                                .into_iter()
-                                .find(|m| m.path == path)
-                                .map(|m| m.id)
-                                .ok_or_else(|| anyhow::anyhow!("could not stage the item"))?;
-                            // Staging is undone when the review cannot proceed, so a failed or
-                            // empty review never leaves an item behind in OMG Trash.
-                            let plan = match index.prepare_delete(&[id], &home) {
-                                Ok(plan) => plan,
-                                Err(error) => {
-                                    if !existed {
-                                        index.unmark(id)?;
-                                    }
-                                    refresh = true;
-                                    return Err(error);
-                                }
-                            };
-                            // A folder that can still be deleted around its protected items stays staged
-                            // for that choice; cancelling takes it back out.
-                            if plan.items.is_empty() && plan.keepable.is_empty() && !existed {
-                                index.unmark(id)?;
-                            }
+                            refresh = true;
+                            let (plan, undo) = stage_delete(&mut index, &home, &path, allocated)?;
                             send(Response::DeletePlan {
                                 plan: Box::new(plan),
-                                undo: if existed { vec![] } else { vec![id] },
+                                undo,
                             });
-                            refresh = true;
                         }
                         Request::SetAutoTrash(on) => {
                             index.set_auto_trash(on)?;
@@ -353,38 +404,14 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                             risky,
                             plugged_in_only,
                         } => {
-                            use omg_core::scheduled::{Job, Scheduler, Spec};
-                            index.grant_auto_delete(days, risky, plugged_in_only)?;
-                            let spec = Spec {
-                                job: Job::AutoDelete,
-                                executable: std::env::current_exe()?,
-                                state_dir: index.state.clone(),
-                                hour: 0,
-                            };
                             refresh = true;
-                            if let Err(error) = Scheduler::for_job(&home, Job::AutoDelete)
-                                .and_then(|s| s.enable(&spec))
-                            {
-                                index.revoke_auto_delete()?;
-                                anyhow::bail!("auto delete stays off: {error:#}");
-                            }
-                            send(Response::Info(format!(
-                                "Auto delete on: after {} in OMG Trash.",
-                                super::period_name(days)
-                            )));
+                            let text =
+                                grant_auto_delete(&mut index, &home, days, risky, plugged_in_only)?;
+                            send(Response::Info(text));
                         }
                         Request::AutoDeleteOff => {
-                            use omg_core::scheduled::{Job, Scheduler};
-                            index.revoke_auto_delete()?;
                             refresh = true;
-                            let removed = Scheduler::for_job(&home, Job::AutoDelete)
-                                .and_then(|s| s.disable());
-                            send(Response::Info(match removed {
-                                Ok(_) => "Auto delete off.".into(),
-                                Err(error) => {
-                                    format!("Auto delete off. Its idle job stays ({error:#}).")
-                                }
-                            }));
+                            send(Response::Info(auto_delete_off(&mut index, &home)?));
                         }
                         Request::AutoDeleteTune {
                             days,

@@ -253,6 +253,15 @@ const GROUPS: Group[] = [
         options: [["auto | dark | light", "The theme to use."]],
       },
       {
+        name: "omg web",
+        what: "Opens the same interface in your browser: browse, findings, OMG Trash, deleting and options. It listens on 127.0.0.1 only, and the link it prints works once.",
+        example: "omg web\nomg web --port 4317 --no-open",
+        options: [
+          ["--port N", "The port to use. By default any free port."],
+          ["--no-open", "Print the link without opening a browser."],
+        ],
+      },
+      {
         name: "omg doctor",
         what: "A read-only health check: this build, what your system supports, the state folder and any scheduled jobs. It never changes or repairs anything.",
         example: "omg doctor\nomg doctor --json",

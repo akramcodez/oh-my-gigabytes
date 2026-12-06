@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>OMG</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#overview" aria-label="OMG overview"><pre class="mark" aria-hidden="true">█▀█ █▀▄▀█ █▀▀
+█▄█ █ ▀ █ █▄█</pre></a>
+  <div class="gauge" id="gauge" hidden>
+    <div class="gauge-bar"><span id="gauge-fill"></span></div>
+    <span class="gauge-text" id="gauge-text"></span>
+  </div>
+  <div class="topbar-actions">
+    <button class="button primary" id="scan" type="button">Scan</button>
+    <button class="button" id="options" type="button">Options</button>
+  </div>
+</header>
+<div class="progress" id="progress" hidden><span id="progress-fill"></span><p id="progress-text"></p><button class="link" id="scan-stop" type="button">Stop</button></div>
+<nav class="tabs" id="tabs" aria-label="Views">
+  <a href="#overview" data-view="overview">Overview</a>
+  <a href="#browse" data-view="browse">Browse</a>
+  <a href="#findings" data-view="findings">Findings <span class="count" id="n-findings"></span></a>
+  <a href="#trash" data-view="trash">OMG Trash <span class="count" id="n-trash"></span></a>
+  <a href="#deleted" data-view="deleted">Deleted</a>
+</nav>
+<main id="main" tabindex="-1"></main>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<dialog id="dialog"><form method="dialog" id="dialog-body"></form></dialog>
+</body>
+</html>
