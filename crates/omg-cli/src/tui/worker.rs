@@ -185,9 +185,8 @@ fn missing_job_warning(index: &Index, home: &std::path::Path) -> Option<String> 
         .ok()?
         .state()
         .ok()?;
-    job.executable_missing.then(|| {
-        "Auto delete is on, but its background job runs an omg that is no longer there, so it never runs. Turn auto delete off and on again in the menu (m), or run `omg auto-delete on`.".into()
-    })
+    job.executable_missing
+        .then(|| "Auto delete's job points to a missing omg. Turn it off and on again (m).".into())
 }
 
 pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
@@ -258,22 +257,16 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                         }
                         Request::RecordPreview(plan) => {
                             index.record_preview(&plan)?;
-                            send(Response::Info(
-                                "Preview recorded. Nothing was changed.".into(),
-                            ));
+                            send(Response::Info("Preview saved.".into()));
                             refresh = true;
                         }
                         Request::Mark { path, allocated } => {
                             let gate = index.mark(&path, allocated, &home)?;
                             let note = match gate {
-                                omg_core::cleanup::Gate::Warn(_) => {
-                                    " (inside a Git repository; review before deleting)"
-                                }
+                                omg_core::cleanup::Gate::Warn(_) => " (inside a Git repo)",
                                 _ => "",
                             };
-                            send(Response::Info(format!(
-                                "Added to OMG Trash{note}. Nothing changed on disk."
-                            )));
+                            send(Response::Info(format!("Added to OMG Trash{note}.")));
                             refresh = true;
                         }
                         Request::Unmark(ids) => {
@@ -287,9 +280,9 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                             index.forget_deleted(ids.as_deref())?;
                             send(Response::Info(
                                 if ids.is_none() {
-                                    "Cleared the deleted log. Nothing changed on disk."
+                                    "Log cleared."
                                 } else {
-                                    "Removed the line from the deleted log."
+                                    "Line removed."
                                 }
                                 .into(),
                             ));
@@ -344,9 +337,9 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                         Request::SetAutoTrash(on) => {
                             index.set_auto_trash(on)?;
                             send(Response::Info(if on {
-                                "Scans will add cache folders to OMG Trash (nothing is deleted without asking).".into()
+                                "Scans add findings to OMG Trash.".into()
                             } else {
-                                "Scans will no longer add anything to OMG Trash.".into()
+                                "Scans add nothing to OMG Trash.".into()
                             }));
                             refresh = true;
                         }
@@ -373,12 +366,10 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                                 .and_then(|s| s.enable(&spec))
                             {
                                 index.revoke_auto_delete()?;
-                                anyhow::bail!(
-                                    "could not register the background job, so auto delete stays off: {error:#}"
-                                );
+                                anyhow::bail!("auto delete stays off: {error:#}");
                             }
                             send(Response::Info(format!(
-                                "Auto delete is on: items in OMG Trash for {} are deleted in the background. Turn it off any time in the menu (m).",
+                                "Auto delete on: after {} in OMG Trash.",
                                 super::period_name(days)
                             )));
                         }
@@ -389,13 +380,10 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                             let removed = Scheduler::for_job(&home, Job::AutoDelete)
                                 .and_then(|s| s.disable());
                             send(Response::Info(match removed {
-                                Ok(_) => {
-                                    "Auto delete is off. Nothing will be deleted automatically."
-                                        .into()
+                                Ok(_) => "Auto delete off.".into(),
+                                Err(error) => {
+                                    format!("Auto delete off. Its idle job stays ({error:#}).")
                                 }
-                                Err(error) => format!(
-                                    "Auto delete is off. The background job could not be removed ({error:#}); it does nothing while auto delete is off."
-                                ),
                             }));
                         }
                         Request::AutoDeleteTune {
@@ -411,10 +399,9 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                             index.hold(id, keep)?;
                             refresh = true;
                             send(Response::Info(if keep {
-                                "Kept: auto delete will not take this item. It stays in OMG Trash."
-                                    .into()
+                                "Kept from auto delete.".into()
                             } else {
-                                "Auto delete may take this item again once it is due.".into()
+                                "Back in auto delete.".into()
                             }));
                         }
                         Request::DiscardPlan(fingerprint) => index.discard_plan(&fingerprint),
@@ -424,14 +411,17 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                             for id in undo {
                                 index.unmark(id)?;
                             }
-                            send(Response::Info("Cancelled. Nothing was deleted.".into()));
+                            send(Response::Info("Cancelled.".into()));
                         }
                         Request::DockerPlan => {
                             match omg_core::docker::Engine::find(&home)? {
-                                None => send(Response::Info("Docker isn't running, so there is nothing to check. Start Docker and try again.".into())),
+                                None => send(Response::Info("Docker isn't running.".into())),
                                 Some(engine) => {
                                     let report = engine.report()?;
-                                    let plan = omg_core::docker::make_plan(&report, &omg_core::docker::Kind::DEFAULT);
+                                    let plan = omg_core::docker::make_plan(
+                                        &report,
+                                        &omg_core::docker::Kind::DEFAULT,
+                                    );
                                     send(Response::DockerPlan(Box::new(plan), Box::new(report)))
                                 }
                             };

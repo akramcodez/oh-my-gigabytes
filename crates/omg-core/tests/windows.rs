@@ -507,7 +507,7 @@ mod deletion {
     }
 
     #[test]
-    fn appdata_is_listed_from_1_gib_but_only_toolchains_are_suggested_and_both_are_deletable() {
+    fn appdata_is_listed_from_1_gib_and_added_to_omg_trash_and_deletable() {
         let Some(home) = sandbox() else { return };
         let h = home.path();
         let local = h.join("AppData").join("Local");
@@ -533,17 +533,26 @@ mod deletion {
         let mut index = Index::open(state.path()).unwrap();
         scan(&mut index, h);
         index.suggest(h).unwrap();
-        let listed: Vec<Vec<u8>> = index
+        let mut listed: Vec<Vec<u8>> = index
             .marked()
             .unwrap()
             .into_iter()
             .map(|m| m.path)
             .collect();
+        listed.sort();
         assert_eq!(
             listed,
-            vec![b".rustup".to_vec()],
-            "application data is never added to OMG Trash by a scan"
+            vec![
+                b".rustup".to_vec(),
+                b"AppData/Local/DatabaseApp/blob".to_vec(),
+                b"AppData/Local/OldApp".to_vec(),
+                b"AppData/Local/RecentApp/blob".to_vec(),
+            ],
+            "a scan adds every finding that is not protected"
         );
+        for item in index.marked().unwrap() {
+            index.unmark(item.id).unwrap();
+        }
         let apps: Vec<Vec<u8>> = index
             .findings_in(1000, 0, false, h)
             .unwrap()

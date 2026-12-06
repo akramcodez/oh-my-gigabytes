@@ -29,7 +29,7 @@ use worker::{Request, Response, Summary};
 /// What a Docker plan never touches, in one line.
 fn docker_kept(report: &omg_core::docker::Report) -> String {
     format!(
-        "Never touched: {} volume(s) ({}), {} running container(s), and images in use.",
+        "Kept: {} volume(s) ({}), {} running container(s), images in use.",
         report.volumes,
         omg_core::bytes(report.volume_bytes),
         report.running_containers
@@ -54,9 +54,9 @@ pub fn auto_next_line(preview: &omg_core::cleanup::auto::Preview, now: i64) -> S
         )
     } else if let Some(at) = preview.next {
         let days = ((at - now).max(0) + 86_399) / 86_400;
-        format!("Nothing is due yet; the next item is due in {days} day(s).")
+        format!("Next item due in {days} day(s).")
     } else {
-        "Nothing in OMG Trash is waiting for auto delete.".into()
+        "Nothing waiting.".into()
     }
 }
 
@@ -85,7 +85,7 @@ fn space_note(estimated: u64, observed: Option<i64>) -> &'static str {
             if estimated >= 1 << 20
                 && change < i64::try_from(estimated / 2).unwrap_or(i64::MAX) =>
         {
-            " · less space came back than shown: clones, hard links or snapshots can keep it in use"
+            " · less freed than shown (shared space)"
         }
         _ => "",
     }
@@ -375,8 +375,7 @@ impl App {
         }
         if omg_core::index::lock_held(&self.state_path, "scan.lock") {
             // Whether this is a scan or housekeeping is only known from the next poll.
-            self.state.message =
-                "The scan lock is busy; your scan starts when it is free (esc cancels).".into();
+            self.state.message = "Waiting for another scan (esc cancels).".into();
             self.state.pending_scan = Some(full);
             self.state.watching = true;
             self.request(Request::PollRunning, None);
@@ -447,7 +446,7 @@ impl App {
         };
         if s.target().is_some() {
             push(
-                "Add to / remove from OMG Trash (saves the path only)",
+                "Add to / remove from OMG Trash",
                 Some(' '),
                 Action::Mark,
                 Tone::Normal,
@@ -492,9 +491,9 @@ impl App {
                 .is_some_and(|m| m.hold);
             push(
                 if held {
-                    "Let auto delete take this item again"
+                    "Allow auto delete"
                 } else {
-                    "Keep this item from auto delete"
+                    "Keep from auto delete"
                 },
                 Some('K'),
                 Action::Hold,
@@ -541,9 +540,9 @@ impl App {
         let auto = s.summary.as_ref().is_some_and(|x| x.auto_trash);
         push(
             if auto {
-                "Auto-add caches to OMG Trash on scan: ON (turn off)"
+                "Auto-add findings on scan: ON"
             } else {
-                "Auto-add caches to OMG Trash on scan: OFF (turn on)"
+                "Auto-add findings on scan: OFF"
             },
             None,
             Action::ToggleAutoTrash,
@@ -553,11 +552,8 @@ impl App {
             let auto = s.summary.as_ref().and_then(|x| x.auto.settings.clone());
             push(
                 &match auto.filter(|a| a.active()) {
-                    Some(a) => format!(
-                        "Auto delete: ON, after {} in OMG Trash (change or turn off…)",
-                        period_name(a.period_days)
-                    ),
-                    None => "Auto delete: OFF (set up…)".into(),
+                    Some(a) => format!("Auto delete: ON, after {}…", period_name(a.period_days)),
+                    None => "Auto delete: OFF…".into(),
                 },
                 None,
                 Action::AutoDelete,
@@ -623,10 +619,7 @@ impl App {
         // Folders that hold protected items cannot go whole; say that instead of "1 item".
         let whole_refused = plan.items.is_empty() && !plan.keepable.is_empty();
         let mut body = vec![if whole_refused {
-            (
-                "this cannot be deleted whole: protected items are inside".to_string(),
-                Tone::Warn,
-            )
+            ("has protected items inside".to_string(), Tone::Warn)
         } else {
             (
                 format!(
@@ -665,7 +658,7 @@ impl App {
         if let Some((first, _)) = kept.first() {
             body.push((
                 format!(
-                    "keeping {} protected item(s) in place, for example {}",
+                    "keeps {} protected item(s), e.g. {}",
                     kept.len(),
                     s.shorten_home(&s.absolute(first))
                 ),
@@ -682,7 +675,7 @@ impl App {
             tone: Tone::Normal,
         }];
         let keep = (!plan.keepable.is_empty()).then(|| Choice {
-            label: "Delete everything except the protected items…".into(),
+            label: "Delete all but protected…".into(),
             key: None,
             action: Action::PrepareKeeping {
                 ids: if plan.requested.is_empty() {
@@ -733,9 +726,9 @@ impl App {
         ) && !delete_available()
         {
             self.state.message = if omg_core::PERMANENT_DELETE {
-                "Permanent delete is not available on this platform.".into()
+                "Delete isn't supported here.".into()
             } else {
-                "Permanent delete is not available in this build.".into()
+                "Delete isn't in this build.".into()
             };
             return Ok(false);
         }
@@ -823,7 +816,7 @@ impl App {
                 if count > 0 {
                     self.ask(
                         "Remove everything from OMG Trash?",
-                        format!("{count} item(s) leave the list. Nothing on disk changes."),
+                        format!("{count} item(s) leave the list."),
                         "Yes, remove all from the list",
                         Action::UnmarkAllNow,
                     );
@@ -855,7 +848,7 @@ impl App {
                 if count > 0 {
                     self.ask(
                         "Clear the deleted log?",
-                        format!("{count} line(s) of text are removed. Nothing on disk changes."),
+                        format!("{count} log line(s) go."),
                         "Yes, clear the log",
                         Action::ClearDeletedNow,
                     );
@@ -886,7 +879,7 @@ impl App {
                 let root = self.state.summary.as_ref().and_then(|s| s.root.clone());
                 if let (Some(entry), Some(root)) = (target, root) {
                     self.state.message = match omg_core::planning::open_location(&root, &entry) {
-                        Ok(()) => "Asked the file manager to show it.".into(),
+                        Ok(()) => "Opened.".into(),
                         Err(error) => error.to_string(),
                     };
                 }
@@ -990,13 +983,10 @@ impl App {
                 title: "Auto delete".into(),
                 body: vec![
                     (
-                        "OMG can delete what waits in OMG Trash for you, in the background, after the period you choose. It asks your permission first.".into(),
+                        "Deletes OMG Trash items after a set time.".into(),
                         Tone::Normal,
                     ),
-                    (
-                        "Items that changed since you added them wait again, and you can keep any item out or turn it all off at any time.".into(),
-                        Tone::Normal,
-                    ),
+                    ("Changed items wait again.".into(), Tone::Normal),
                 ],
                 choices,
                 cursor: 0,
@@ -1012,7 +1002,7 @@ impl App {
             .unwrap_or_default();
         let mut body = vec![(
             format!(
-                "On: items are deleted once they have been in OMG Trash for {}, unchanged.",
+                "On: after {} in OMG Trash.",
                 period_name(settings.period_days)
             ),
             Tone::Normal,
@@ -1047,9 +1037,9 @@ impl App {
         }
         choices.push(choice(
             if settings.plugged_in_only {
-                "Only while plugged in: ON (also run on battery)".into()
+                "Only while plugged in: ON".into()
             } else {
-                "Only while plugged in: OFF (wait for power)".into()
+                "Only while plugged in: OFF".into()
             },
             Action::AutoDeleteTune {
                 days: None,
@@ -1060,7 +1050,7 @@ impl App {
         ));
         choices.push(if settings.include_risky {
             choice(
-                "Repos, app data, toolchains, models: INCLUDED (leave them for me)".into(),
+                "Repos, app data, toolchains: INCLUDED".into(),
                 Action::AutoDeleteTune {
                     days: None,
                     plugged_in_only: None,
@@ -1070,7 +1060,7 @@ impl App {
             )
         } else {
             choice(
-                "Repos, app data, toolchains, models: LEFT FOR YOU (include them…)".into(),
+                "Repos, app data, toolchains: LEFT FOR YOU…".into(),
                 Action::AutoDeleteAsk {
                     days: settings.period_days,
                     risky: true,
@@ -1092,34 +1082,25 @@ impl App {
         let body = vec![
             (
                 format!(
-                    "OMG will permanently delete items that have been in OMG Trash for {}, in the background, without asking each time.",
+                    "Deletes items after {} in OMG Trash, without asking.",
                     period_name(days)
                 ),
                 Tone::Danger,
             ),
-            line(
-                "Only items that have not changed since they were added. An item that changed waits again.",
-            ),
-            line(
-                "Every item is checked again right before it is deleted. Protected items are never deleted.",
-            ),
+            line("Changed items wait again."),
+            line("Protected items are never deleted."),
             line(if risky {
-                "Whole repositories, application data, toolchains, models, SDKs and old downloads are included."
+                "Repos, app data, toolchains: included."
             } else {
-                "Whole repositories, application data, toolchains, models, SDKs and old downloads are left for you."
+                "Repos, app data, toolchains: left for you."
             }),
             line(if plugged_in_only {
-                "It runs only while the computer is plugged in."
+                "Only while plugged in."
             } else {
-                "It runs on battery power too."
+                "On battery too."
             }),
-            line(
-                "You get a notification after every run that deletes something. Press K in OMG Trash to keep an item out, and turn it off any time from this menu.",
-            ),
-            (
-                "Deleted items do not go to the system Trash and cannot be restored.".into(),
-                Tone::Danger,
-            ),
+            line("K keeps an item out."),
+            ("No undo.".into(), Tone::Danger),
         ];
         self.state.menu = Some(Menu {
             title: "Allow auto delete?".into(),
@@ -1148,15 +1129,12 @@ impl App {
     }
     fn confirm_docker(&mut self, plan: omg_core::docker::Plan, report: omg_core::docker::Report) {
         if plan.items.is_empty() {
-            self.state.message = format!(
-                "Docker: no dangling images or unused build cache to remove. {}",
-                docker_kept(&report)
-            );
+            self.state.message = format!("Docker: nothing to remove. {}", docker_kept(&report));
             return;
         }
         let mut body = vec![(
             format!(
-                "{} item(s) · ≈ {} · removed by Docker itself, no undo",
+                "{} item(s) · ≈ {} · no undo",
                 plan.items.len(),
                 omg_core::bytes(plan.bytes)
             ),
@@ -1181,10 +1159,7 @@ impl App {
         }
         body.push((docker_kept(&report), Tone::Normal));
         if cfg!(any(target_os = "macos", windows)) {
-            body.push((
-                "Docker's disk on this machine may take a while to shrink after this.".into(),
-                Tone::Warn,
-            ));
+            body.push(("Docker's disk may shrink slowly.".into(), Tone::Warn));
         }
         self.state.menu = Some(Menu {
             title: "Remove unused Docker data?".into(),
@@ -1274,7 +1249,7 @@ impl App {
                 if other_finished {
                     // That scan produced fresh results, so there is nothing left for ours to do.
                     s.pending_scan = None;
-                    s.message = "The other scan finished; showing its results.".into();
+                    s.message = "Other scan finished.".into();
                     s.dirs.clear();
                     let dir = s.dir.clone();
                     let _ = self.tx.send(Request::Summary);
@@ -1332,12 +1307,12 @@ impl App {
                     })
                     .unwrap_or_default();
                 let stop = if report.cancelled {
-                    " · cancelled: remaining items were not started"
+                    " · cancelled"
                 } else {
                     ""
                 };
                 let stale = if report.needs_reconcile {
-                    " · totals may be out of date (partly deleted or shared hard links); run a scan to refresh them"
+                    " · rescan to refresh totals"
                 } else {
                     ""
                 };
@@ -1362,7 +1337,7 @@ impl App {
                         format!(" · {} skipped: {}", skipped.len(), skipped[0].1)
                     },
                     if s.wsl {
-                        " · WSL: Windows regains it only after the virtual disk is compacted (see ?)"
+                        " · WSL: compact the disk (see ?)"
                     } else {
                         ""
                     }
@@ -1486,8 +1461,7 @@ impl App {
             KeyCode::Esc => {
                 if self.state.scan.is_some() {
                     self.cancel.store(true, Ordering::Relaxed);
-                    self.state.message =
-                        "Stopping the scan… the previous index stays valid.".into();
+                    self.state.message = "Stopping the scan…".into();
                 } else if self.state.pending_scan.take().is_some() {
                     self.state.message = "Cancelled the waiting scan.".into();
                 } else if self.state.details {
@@ -1643,9 +1617,7 @@ pub fn run(index: Index) -> Result<()> {
     });
     let mut app = App {
         state: AppState {
-            message:
-                "Welcome to OMG: it finds it, explains it, and you decide. Press m for options."
-                    .into(),
+            message: "Press r to scan, m for options.".into(),
             busy: Some("Loading".into()),
             wsl: std::fs::read_to_string("/proc/sys/kernel/osrelease")
                 .is_ok_and(|v| v.to_lowercase().contains("microsoft")),
@@ -1658,7 +1630,7 @@ pub fn run(index: Index) -> Result<()> {
     };
     if omg_core::index::lock_held(&app.state_path, "scan.lock") {
         app.state.watching = true;
-        app.state.message = "The scan lock is busy; checking what holds it…".into();
+        app.state.message = "Scan busy, checking…".into();
         // A first run has no results to show, so it scans as soon as the lock is free.
         if !has_scan {
             app.state.pending_scan = Some(false);
@@ -1702,14 +1674,14 @@ pub fn run(index: Index) -> Result<()> {
                             theme::count(r.entries),
                             r.errors,
                             suggested
-                                .map(|n| format!(" {n} item(s) waiting in OMG Trash (press 4)."))
+                                .map(|n| format!(" {n} in OMG Trash (4)."))
                                 .unwrap_or_default(),
                             if r.errors > 0 { crate::gap_hint() } else { "" }
                         ),
                         Some(Ok(Err(e))) => {
-                            format!("⚠ Scan failed: {e:#}. The previous index is untouched.")
+                            format!("⚠ Scan failed: {e:#}. Old index kept.")
                         }
-                        _ => "⚠ Scan failed; the previous index is untouched.".into(),
+                        _ => "⚠ Scan failed. Old index kept.".into(),
                     };
                     app.state.scan = None;
                     app.state.dirs.clear();

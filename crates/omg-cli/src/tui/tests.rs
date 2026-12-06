@@ -369,8 +369,7 @@ fn overview_explains_that_shared_extents_are_not_freed_space() {
         ..Default::default()
     };
     let text = draw(&state, 120, 30);
-    assert!(text.contains("Shared clone/snapshot space is unknown"));
-    assert!(text.contains("not space-freed estimates"));
+    assert!(text.contains("Shared clone and snapshot space not counted"));
 }
 
 /// `cargo test -p omg-cli preview_screens -- --ignored --nocapture` prints sample screens.
@@ -558,7 +557,7 @@ fn deleted_log_lists_date_size_and_escaped_path() {
     assert!(text.contains("2d ago"), "{text}");
     assert!(text.contains("3.00 MiB"), "{text}");
     assert!(text.contains("Docker build cache: abc"), "{text}");
-    assert!(text.contains("removed automatically"), "{text}");
+    assert!(text.contains("kept 20 days"), "{text}");
     assert!(!text.contains('\x1b'), "terminal escapes are shown escaped");
 }
 
@@ -675,7 +674,7 @@ fn a_held_lock_without_a_scan_is_waiting_not_another_scan() {
     assert!(app.state.watching, "keeps polling until the lock is free");
     let text = draw(&app.state, 140, 30);
     assert!(text.contains("Waiting for another omg task"), "{text}");
-    assert!(text.contains("no scan is running"), "{text}");
+    assert!(text.contains("cleaning up"), "{text}");
     assert!(text.contains("your scan starts after"), "{text}");
     assert!(!text.contains("Another omg scan is running"), "{text}");
 }
@@ -717,10 +716,7 @@ fn another_real_scan_still_shows_progress_and_ends_cleanly() {
         "no second scan is started"
     );
     assert!(app.job.is_none() && app.state.scan.is_none());
-    assert_eq!(
-        app.state.message,
-        "The other scan finished; showing its results."
-    );
+    assert_eq!(app.state.message, "Other scan finished.");
     // It asks the worker to reload the published results.
     assert!(rx.try_iter().any(|r| matches!(r, Request::Summary)));
 }
@@ -814,10 +810,10 @@ fn a_folder_that_cannot_go_whole_offers_deleting_around_its_protected_items() {
     let labels: Vec<&str> = menu.choices.iter().map(|c| c.label.as_str()).collect();
     assert_eq!(
         labels,
-        ["Cancel", "Delete everything except the protected items…"],
+        ["Cancel", "Delete all but protected…"],
         "no plain 'Yes' for something that cannot go whole"
     );
-    assert!(menu.body[0].0.contains("cannot be deleted whole"));
+    assert!(menu.body[0].0.contains("has protected items inside"));
     // Choosing it discards the first plan and asks for the plan around the protected items.
     app.handle_key(event::KeyEvent::new(KeyCode::Char('2'), KeyModifiers::NONE))
         .unwrap();
@@ -825,10 +821,7 @@ fn a_folder_that_cannot_go_whole_offers_deleting_around_its_protected_items() {
     if !super::delete_available() {
         // The analysis-only build refuses the choice.
         assert!(sent.is_empty(), "{} request(s) sent", sent.len());
-        assert_eq!(
-            app.state.message,
-            "Permanent delete is not available on this platform."
-        );
+        assert_eq!(app.state.message, "Delete isn't supported here.");
         return;
     }
     assert!(matches!(&sent[0], Request::DiscardPlan(f) if f == "fingerprint"));
@@ -868,10 +861,7 @@ fn the_plan_around_protected_items_says_what_stays_and_asks_again() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(body.contains("2 item(s)"), "{body}");
-    assert!(
-        body.contains("keeping 2 protected item(s) in place"),
-        "{body}"
-    );
+    assert!(body.contains("keeps 2 protected item(s)"), "{body}");
     assert!(
         !body.contains("skipped"),
         "kept items are not reported as skipped: {body}"
@@ -1005,8 +995,8 @@ fn a_disk_reading_that_looks_the_same_does_not_count_as_a_change() {
 fn the_result_explains_when_less_space_came_back_than_shown() {
     let mib = 1u64 << 20;
     let held = space_note(1000 * mib, Some(0));
-    assert!(held.contains("clones"), "{held}");
-    assert!(space_note(1000 * mib, Some(-5)).contains("clones"));
+    assert!(held.contains("shared space"), "{held}");
+    assert!(space_note(1000 * mib, Some(-5)).contains("shared space"));
     assert_eq!(space_note(1000 * mib, Some(900 * (1 << 20))), "");
     // Unknown is not zero, and a small delete is lost in the disk's normal changes.
     assert_eq!(space_note(1000 * mib, None), "");
