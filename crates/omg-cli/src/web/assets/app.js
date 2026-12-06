@@ -178,12 +178,14 @@ function draw() {
     s.unreadable ? h("span", { class: "wide" }, `${s.unreadable} unreadable`) : null].filter(Boolean));
   const disk = $("side-disk");
   if (s.volume) {
-    const fill = h("span");
-    fill.style.width = `${usedPercent(s)}%`;
+    const pct = usedPercent(s);
+    const lit = s.volume.used > 0 ? Math.max(1, Math.round((pct / 100) * 32)) : 0;
+    const ticks = h("div", { class: "ticks", title: s.volume.label },
+      ...Array.from({ length: 32 }, (_, i) => h("i", { class: i < lit ? "on" : "" })));
     disk.replaceChildren(
-      h("div", { class: "side-disk-head" }, h("span", {}, "Disk"), h("b", {}, `${s.volume.free} free`)),
-      h("div", { class: "meter", title: s.volume.label }, fill),
-      h("small", {}, s.volume.label));
+      h("div", { class: "side-disk-head" }, h("b", {}, s.volume.free), h("span", {}, "free")),
+      ticks,
+      h("small", {}, `${Math.round(pct)}% used of ${bytesText(s.volume.capacity)}`));
   } else disk.replaceChildren();
   const key = state.view === "browse" && state.dir ? `browse:${state.dir.p}` : state.view;
   state.entering = key !== state.drawn;

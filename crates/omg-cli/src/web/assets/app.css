@@ -747,9 +747,7 @@ body:has(.selectbar) .toasts {
 }
 
 .side-disk {
-  padding: 14px;
-  border: 1px solid var(--rule);
-  background: var(--raised);
+  padding: 4px 8px 6px;
 }
 
 .side-disk:empty {
@@ -758,37 +756,41 @@ body:has(.selectbar) .toasts {
 
 .side-disk-head {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.8rem;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 0.78rem;
   color: var(--ink-3);
 }
 
 .side-disk-head b {
-  font-weight: 450;
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  font-weight: 400;
   color: var(--ink);
 }
 
-.meter {
-  height: 6px;
-  margin: 10px 0 8px;
-  overflow: hidden;
-  background: var(--paper-2);
+.ticks {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  margin: 8px 0 7px;
 }
 
-.meter span {
-  display: block;
-  height: 100%;
+.ticks i {
+  flex: 1;
+  background: var(--rule);
+  transition: background-color 400ms var(--ease);
+}
+
+.ticks i.on {
   background: var(--brand);
 }
 
 .side-disk small {
   display: block;
-  overflow: hidden;
   font-family: var(--mono);
   font-size: 0.68rem;
   color: var(--ink-3);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
