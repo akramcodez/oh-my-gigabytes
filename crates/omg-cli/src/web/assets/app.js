@@ -239,6 +239,11 @@ function stat(name, value, sub, pill, i, hot) {
   return el;
 }
 
+function growth(trend) {
+  const down = trend.startsWith("−");
+  return h("span", { class: down ? "delta good" : "delta warn" }, `${down ? "↓" : "↑"} ${trend.slice(1)}`, h("span", {}, " in 30 days"));
+}
+
 function diskMap(s) {
   const v = s.volume;
   const trash = s.marked.reduce((t, m) => t + (m.bytes || 0), 0);
@@ -332,8 +337,8 @@ function overview() {
   out.push(h("div", { class: "stats" },
     stat("Findings", String(s.findings.length), shownFindings ? `about ${bytesText(shownFindings)} listed` : "nothing listed", null, 0),
     stat("Disk used", v ? `${Math.round(used)}%` : "unknown", v ? v.label : "volume unknown", null, 1),
-    stat("Scanned", s.indexed, s.scanned ? `scanned ${ago(s.scanned)}` : "not scanned yet", null, 2),
-    stat("Freed by OMG", s.freed, "deleted through OMG", s.trend ? [`${s.trend} since last scan`, s.trend.startsWith("−") ? "good" : "warn"] : null, 3)));
+    stat("Scanned", s.indexed, s.trend ? growth(s.trend) : s.scanned ? `scanned ${ago(s.scanned)}` : "not scanned yet", null, 2),
+    stat("Freed by OMG", s.freed, "deleted through OMG", null, 3)));
   if (s.auto.on) out.push(h("p", { class: "notice" }, h("b", {}, "Auto delete is on"), ` (${s.auto.period}). ${s.auto.next}`));
   const row = h("div", { class: "row-2" });
   if (s.top.length) row.append(spacePanel(s));

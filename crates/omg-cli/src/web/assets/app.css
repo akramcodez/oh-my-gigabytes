@@ -1101,6 +1101,18 @@ main:focus {
   white-space: nowrap;
 }
 
+.delta.warn {
+  color: var(--warn);
+}
+
+.delta.good {
+  color: var(--good);
+}
+
+.delta span {
+  color: var(--ink-3);
+}
+
 .pill {
   flex: none;
   padding: 2px 8px;
