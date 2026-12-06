@@ -79,6 +79,7 @@
 
 html {
   background: var(--paper);
+  scrollbar-gutter: stable;
   color: var(--ink);
   font-family: var(--sans);
   font-size: 15px;
@@ -315,6 +316,9 @@ a.button {
   background: var(--raised);
   box-shadow: var(--shadow);
   transform: translateX(-50%);
+}
+
+.selectbar.fresh {
   animation: lift var(--slow) var(--ease);
 }
 

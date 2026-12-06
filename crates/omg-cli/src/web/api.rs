@@ -407,6 +407,7 @@ impl Server {
                 let standing = s.auto.standings.get(&m.id);
                 json!({
                     "id": m.id,
+                    "p": hex(&m.path),
                     "path": at(&m.path),
                     "kind": m.kind,
                     "bytes": m.allocated,
@@ -479,6 +480,9 @@ impl Server {
 
     fn dir(&self, path: &[u8]) -> Result<Value> {
         let index = lock(&self.index);
+        if !path.is_empty() && index.entry(path)?.is_none_or(|e| e.kind != "directory") {
+            bail!("That folder is not in the index.");
+        }
         let children = index.children(path, 500, 0)?;
         let total = index.subtree(path)?;
         let marks = worker::row_marks(&index, &self.home, &children);

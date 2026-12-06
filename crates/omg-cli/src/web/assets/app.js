@@ -144,15 +144,15 @@ async function refresh() {
 }
 
 function route() {
-  const view = location.hash.slice(1) || "overview";
+  const [view, p = ""] = location.hash.slice(1).split("/");
   state.view = ["overview", "browse", "findings", "trash", "deleted"].includes(view) ? view : "overview";
   for (const a of document.querySelectorAll("#tabs a")) {
     if (a.dataset.view === state.view) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
-  if (state.view === "browse" && !state.dir) {
-    skeleton();
-    openDir("");
+  if (state.view === "browse" && (!state.dir || state.dir.p !== p)) {
+    if (!state.dir) skeleton();
+    openDir(p);
   } else draw();
 }
 
@@ -197,7 +197,7 @@ function draw() {
     void main.offsetWidth;
     main.className = "enter";
     window.scrollTo({ top: 0 });
-  }
+  } else main.className = "";
   main.replaceChildren(...view.flat(Infinity).filter(Boolean));
   state.entering = false;
 }
@@ -247,7 +247,7 @@ function growth(trend) {
 function diskMap(s) {
   const v = s.volume;
   const trash = s.marked.reduce((t, m) => t + (m.bytes || 0), 0);
-  const clear = s.findings.filter((f) => f.tier !== "protected" && !inTrash(f.path)).reduce((t, f) => t + (f.bytes || 0), 0);
+  const clear = s.findings.filter((f) => f.tier !== "protected" && !inTrash(f)).reduce((t, f) => t + (f.bytes || 0), 0);
   const scanned = Math.max(0, (s.indexed_bytes || 0) - trash - clear);
   const outside = v ? Math.max(0, v.used - trash - clear - scanned) : 0;
   const free = v ? Math.max(0, v.capacity - v.used) : 0;
@@ -392,14 +392,14 @@ function spacePanel(s) {
   const top = s.top.slice(0, 8);
   const max = Math.max(1, top[0].bytes);
   const rest = total - top.slice(0, 6).reduce((t, c) => t + c.bytes, 0);
-  const parts = top.slice(0, 6).map((c, i) => [inTrash(c.path) ? "trash" : `tone${i}`, (100 * c.bytes) / total, `${c.name}: ${c.size}`]);
+  const parts = top.slice(0, 6).map((c, i) => [inTrash(c) ? "trash" : `tone${i}`, (100 * c.bytes) / total, `${c.name}: ${c.size}`]);
   if (rest > 0) parts.push(["rest", (100 * rest) / total, `everything else: ${bytesText(rest)}`]);
   const list = rows(top, (c) => {
     const fill = h("span");
     grow(fill, (100 * c.bytes) / max);
-    return h("li", { class: c.dir ? "row bar-row click" : "row bar-row", onclick: c.dir ? () => openDir(c.p) : null },
-      h("span", { class: "bar-name" }, h("strong", {}, c.name), inTrash(c.path) ? h("span", { class: "tag brand" }, "in OMG Trash") : null),
-      h("span", { class: inTrash(c.path) ? "hbar trash" : "hbar" }, fill),
+    return h("li", { class: c.dir ? "row bar-row click" : "row bar-row", onclick: c.dir ? () => go(c.p) : null },
+      h("span", { class: "bar-name" }, h("strong", {}, c.name), inTrash(c) ? h("span", { class: "tag brand" }, "in OMG Trash") : null),
+      h("span", { class: inTrash(c) ? "hbar trash" : "hbar" }, fill),
       h("span", { class: "size" }, c.size),
       h("span", { class: "share" }, share(c.bytes, total)));
   });
@@ -414,7 +414,7 @@ function clearPanel(s) {
     const g = groups.get(f.category) || { bytes: 0, n: 0, trash: 0 };
     g.bytes += f.bytes || 0;
     g.n += 1;
-    if (inTrash(f.path)) g.trash += f.bytes || 0;
+    if (inTrash(f)) g.trash += f.bytes || 0;
     groups.set(f.category, g);
   }
   const sorted = [...groups.entries()].sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 8);
@@ -468,12 +468,12 @@ function actions(...buttons) {
   return h("div", { class: "row-actions" }, buttons);
 }
 
-function inTrash(path) {
-  return state.summary.marked.find((m) => m.path === path);
+function inTrash(item) {
+  return state.summary.marked.find((m) => m.p === item.p);
 }
 
 function trashToggle(item) {
-  const marked = inTrash(item.path);
+  const marked = inTrash(item);
   return marked
     ? button("In OMG Trash", () => act("/api/trash/remove", { ids: [marked.id] }), "small ghost picked")
     : button("Add to Trash", () => act("/api/trash/add", { p: item.p, bytes: item.bytes }), "small");
@@ -481,7 +481,7 @@ function trashToggle(item) {
 
 function dirRow(child, max) {
   const mark = MARKS[child.mark];
-  const open = child.dir ? () => openDir(child.p) : null;
+  const open = child.dir ? () => go(child.p) : null;
   const fill = h("span");
   const bar = h("span", { class: "bar", "aria-hidden": "true" }, fill);
   grow(fill, max ? Math.max(0.6, (100 * child.bytes) / max) : 0);
@@ -515,15 +515,22 @@ function button(text, onclick, extra) {
   }, text);
 }
 
+function go(p) {
+  const hash = p ? `#browse/${p}` : "#browse";
+  if (location.hash === hash) openDir(p);
+  else location.hash = hash;
+}
+
 async function openDir(p, quiet) {
   try {
     state.dir = await api(`/api/dir?p=${p}`);
   } catch (error) {
     if (!quiet && !(error instanceof Gone)) toast(error.message, true);
+    if (p && !quiet) location.replace("#browse");
     return;
   }
-  if (state.view !== "browse") location.hash = "browse";
-  else if (!quiet) draw();
+  document.querySelector('#tabs a[data-view="browse"]').href = p ? `#browse/${p}` : "#browse";
+  if (!quiet) draw();
 }
 
 function browse() {
@@ -532,10 +539,10 @@ function browse() {
   const max = d.children.reduce((m, c) => Math.max(m, c.bytes), 0);
   const here = d.crumbs[d.crumbs.length - 1];
   const crumbs = h("nav", { class: "crumbs", "aria-label": "Folder" },
-    d.crumbs.map((c, i) => [i ? h("span", { "aria-hidden": "true" }, "/") : null, h("button", { type: "button", onclick: () => openDir(c.p) }, c.name)]));
+    d.crumbs.map((c, i) => [i ? h("span", { "aria-hidden": "true" }, "/") : null, h("button", { type: "button", onclick: () => go(c.p) }, c.name)]));
   return [
     page("Browse", here.name, d.total ? `${d.total.size} in ${d.total.files.toLocaleString()} files` : "Not scanned yet",
-      d.p ? button("Up", () => openDir(d.crumbs[d.crumbs.length - 2].p)) : null),
+      d.p ? button("Up", () => go(d.crumbs[d.crumbs.length - 2].p)) : null),
     panel(crumbs, { note: `${d.children.length} item(s)` },
       d.children.length ? rows(d.children, (c) => dirRow(c, max)) : empty("Empty folder.")),
   ];
@@ -626,7 +633,7 @@ function trash() {
   })));
   const ids = [...state.picked];
   if (ids.length) {
-    out.push(h("div", { class: "selectbar" },
+    out.push(h("div", { class: document.querySelector(".selectbar") ? "selectbar" : "selectbar fresh" },
       h("span", { class: "grow" }, h("b", {}, `${ids.length} selected`)),
       button("Clear", () => { state.picked.clear(); draw(); }, "small ghost"),
       button("Remove", () => act("/api/trash/remove", { ids }).then(() => state.picked.clear()), "small"),
