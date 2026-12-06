@@ -205,4 +205,240 @@ export const GUIDES: Guide[] = [
       },
     ],
   },
+  {
+    slug: "clear-rust-target-and-cargo-cache",
+    updated: "2026-12-06",
+    title: "How to clear Rust target folders and the Cargo cache",
+    description:
+      "Why Rust target folders and ~/.cargo grow so large, how to find them, which are safe to delete, and how to clean them with cargo clean and a few commands.",
+    summary: "cargo clean, old target folders, and the registry under ~/.cargo.",
+    blocks: [
+      {
+        p: [
+          "Rust builds are big. Every project keeps its compiled output in target, with separate copies for debug, release, tests and each toolchain you used, and a single project can pass several gigabytes. Cargo also keeps every crate it ever downloaded in ~/.cargo.",
+        ],
+      },
+      {
+        h: "Find your target folders",
+        p: ["-prune stops find from looking inside each target folder:"],
+        code: "find ~/code -name target -type d -prune -exec du -sh {} + | sort -h",
+      },
+      {
+        p: [
+          "Not every folder named target belongs to Rust. Check that a Cargo.toml sits next to it before deleting. If you set CARGO_TARGET_DIR, all projects share one folder at that path instead.",
+        ],
+      },
+      {
+        h: "Delete build output",
+        p: [
+          "target is recreated by the next cargo build, so it is safe to delete. The only cost is a full rebuild. In a project folder:",
+        ],
+        code: "cargo clean                  # the whole target folder\ncargo clean --release        # only release builds",
+      },
+      {
+        h: "The Cargo cache",
+        list: [
+          "~/.cargo/registry: the crate index, downloaded .crate files and their unpacked sources. Cargo downloads them again when a build needs them.",
+          "~/.cargo/git: crates that projects take straight from a Git repository.",
+          "~/.cargo/bin: tools you installed with cargo install. Keep this one.",
+        ],
+        code: "du -sh ~/.cargo/registry ~/.cargo/git ~/.cargo/bin",
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds target folders of 50 MB or more next to their Cargo.toml, shows when each project was last worked on and never suggests one you touched in the last 7 days. It lists the Cargo registry as a package cache, and you confirm the exact list before anything is deleted.",
+        ],
+        code: "omg clean --category build_artifacts --older-than 30d",
+      },
+    ],
+  },
+  {
+    slug: "delete-hugging-face-ollama-lm-studio-models",
+    updated: "2026-12-06",
+    title: "Delete old Hugging Face, Ollama and LM Studio models",
+    description:
+      "Where downloaded AI models are stored on macOS, Linux and Windows, how to see how much space each takes, and how to remove the ones you no longer use.",
+    summary: "Where local models live, how big they are, and the right way to remove one.",
+    blocks: [
+      {
+        p: [
+          "Local language and image models are some of the largest files on a developer's disk: a single model is often 4 to 40 GB. After trying a few, it is easy to have more than a hundred gigabytes of models you no longer run.",
+        ],
+      },
+      {
+        h: "Where models live",
+        list: [
+          "Hugging Face: ~/.cache/huggingface/hub, one models--owner--name folder per model (HF_HOME or HF_HUB_CACHE move it).",
+          "Ollama: ~/.ollama/models (OLLAMA_MODELS moves it).",
+          "LM Studio: ~/.lmstudio/models, or the folder chosen in its My Models page.",
+        ],
+        code: "du -sh ~/.cache/huggingface/hub/* ~/.ollama/models ~/.lmstudio/models 2>/dev/null | sort -h",
+      },
+      {
+        h: "Ollama: use ollama rm",
+        p: [
+          "Ollama stores models as shared layers, so deleting files by hand can break other models. Let Ollama do it:",
+        ],
+        code: "ollama list\nollama rm llama3:70b",
+      },
+      {
+        h: "Hugging Face",
+        p: [
+          "Each model is a self-contained folder in the hub cache. Delete the folders of models you no longer use; the library downloads them again the next time code asks for them.",
+        ],
+        code: "rm -rf ~/.cache/huggingface/hub/models--owner--name",
+      },
+      {
+        h: "LM Studio",
+        p: ["Delete models from the My Models page in the app, or remove the model's folder under ~/.lmstudio/models while LM Studio is closed."],
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg lists the Hugging Face, Ollama and LM Studio model folders with their sizes so you can see what they cost. Models are never added to OMG Trash for you, because a download of many gigabytes is expensive to repeat.",
+        ],
+        code: "omg",
+      },
+    ],
+  },
+  {
+    slug: "mac-system-data-storage",
+    updated: "2026-12-06",
+    title: "Why is System Data so large on my Mac?",
+    description:
+      "What the System Data category in macOS storage settings includes, how to see what is really in it from the terminal, and which parts are safe to clean up.",
+    summary: "Caches, developer tools, VMs and snapshots: what macOS counts as System Data.",
+    blocks: [
+      {
+        p: [
+          "The storage page in macOS System Settings often shows a huge System Data bar that you cannot click into. It is a catch-all: everything macOS does not put in Applications, Documents or Photos ends up there, and on a developer's Mac most of it lives in your own Library folder.",
+        ],
+      },
+      {
+        h: "What usually makes it big",
+        list: [
+          "App and tool caches in ~/Library/Caches",
+          "Xcode DerivedData, iOS DeviceSupport and simulators in ~/Library/Developer",
+          "Virtual machine disks: Docker Desktop, OrbStack, Colima, Parallels, UTM",
+          "Logs in ~/Library/Logs",
+          "Time Machine local snapshots, which macOS removes on its own when space runs low",
+        ],
+      },
+      {
+        h: "See what is in it",
+        code: "du -sh ~/Library/* 2>/dev/null | sort -h | tail -15\ndu -sh ~/Library/Caches/* ~/Library/Developer/* 2>/dev/null | sort -h | tail -15\ntmutil listlocalsnapshots /",
+      },
+      {
+        p: [
+          "Some folders in ~/Library are protected by macOS and du reports them as not permitted. Give your terminal Full Disk Access in System Settings, Privacy & Security, to see them.",
+        ],
+      },
+      {
+        h: "What is safe to clean",
+        list: [
+          "Caches in ~/Library/Caches are recreated by their apps. Quit the app first.",
+          "DerivedData and old DeviceSupport versions are recreated by Xcode.",
+          "Logs older than a few days are rarely needed.",
+          "Do not delete a virtual machine's disk file by hand. Remove images and containers from inside Docker or the VM app instead.",
+        ],
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg scans your home folder, including Library, and shows which folders hold the space. It recognises app caches, Xcode folders, logs and container VMs, explains each one, refuses to delete Docker Desktop and Colima disks, and adds only caches it knows are recreated to OMG Trash.",
+        ],
+        code: "omg",
+      },
+    ],
+  },
+  {
+    slug: "remove-old-node-python-rust-versions",
+    updated: "2026-12-06",
+    title: "Remove old Node, Python and Rust versions (nvm, pyenv, rustup)",
+    description:
+      "nvm, pyenv and rustup keep every version you ever installed. How to list them, see how much space they use, and uninstall the old ones safely.",
+    summary: "nvm uninstall, pyenv uninstall and rustup toolchain uninstall, and what to keep.",
+    blocks: [
+      {
+        p: [
+          "Version managers never remove anything on their own. Each Node.js version under nvm takes over 100 MB with its global packages, each Python under pyenv 200 MB or more, and each Rust toolchain over 1 GB. Upgrading every few months leaves a long tail of versions nothing uses.",
+        ],
+      },
+      {
+        h: "Node.js with nvm",
+        code: "nvm ls\ndu -sh ~/.nvm/versions/node/*\nnvm uninstall 18.17.0",
+      },
+      {
+        h: "Python with pyenv",
+        code: "pyenv versions\ndu -sh ~/.pyenv/versions/*\npyenv uninstall 3.10.4",
+      },
+      {
+        p: ["Virtualenvs made with pyenv-virtualenv live inside a version's envs folder and are removed with it, so check for them first."],
+      },
+      {
+        h: "Rust with rustup",
+        code: "rustup toolchain list\ndu -sh ~/.rustup/toolchains/*\nrustup toolchain uninstall 1.80.0",
+      },
+      {
+        h: "Before you uninstall",
+        list: [
+          "Check pin files in your projects: .nvmrc, .node-version, .python-version and rust-toolchain.toml.",
+          "Keep the newest patch of each line you still use, for example the latest Node 20 and the latest Python 3.12.",
+          "Anything you remove can be installed again with nvm install, pyenv install or rustup toolchain install.",
+        ],
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds older nvm, pyenv and rustup versions that a newer one of the same line replaced (the same Node major version, the same Python 3.x, the same Rust channel) and that have not changed for 30 days. pyenv versions holding virtualenvs are skipped. It does not read pin files, so check those before you confirm.",
+        ],
+        code: "omg clean --category old_tool_versions",
+      },
+    ],
+  },
+  {
+    slug: "delete-android-emulators-and-system-images",
+    updated: "2026-12-06",
+    title: "Delete old Android emulators and system images",
+    description:
+      "Where Android Studio keeps emulators (AVDs) and system images, how much space they take, and how to remove old ones with Device Manager, avdmanager and sdkmanager.",
+    summary: "AVDs in ~/.android/avd, system images in the SDK, and how to remove them.",
+    blocks: [
+      {
+        p: [
+          "Every Android emulator you create keeps its own disk of several gigabytes, and every Android version you download for one adds a system image of 1 to 3 GB. Emulators made for an old project, and images for versions you no longer test, are easy to forget.",
+        ],
+      },
+      {
+        h: "Where they live",
+        list: [
+          "Emulators (AVDs): ~/.android/avd, one .avd folder and one .ini file each (ANDROID_AVD_HOME moves it).",
+          "System images: system-images inside the Android SDK: ~/Library/Android/sdk on macOS, ~/Android/Sdk on Linux, %LOCALAPPDATA%\\Android\\Sdk on Windows.",
+        ],
+        code: "du -sh ~/.android/avd/*.avd\ndu -sh ~/Library/Android/sdk/system-images/*/*",
+      },
+      {
+        h: "Delete an emulator",
+        p: [
+          "The easiest way is Device Manager in Android Studio: open the menu next to the device and choose Delete. From the terminal, avdmanager is in the SDK's cmdline-tools:",
+        ],
+        code: "avdmanager list avd\navdmanager delete avd -n Pixel_6_API_30",
+      },
+      {
+        h: "Remove a system image",
+        p: [
+          "Remove images no emulator uses from SDK Manager in Android Studio (SDK Platforms, Show Package Details), or with sdkmanager:",
+        ],
+        code: 'sdkmanager --list_installed\nsdkmanager --uninstall "system-images;android-30;google_apis;x86_64"',
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg lists your emulators and system images with their sizes, and old Android build caches under ~/.android. Emulators and images are listed but never suggested, because only you know which devices you still test on.",
+        ],
+        code: "omg",
+      },
+    ],
+  },
 ];
