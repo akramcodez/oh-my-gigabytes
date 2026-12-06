@@ -48,12 +48,25 @@ function ago(seconds) {
 }
 
 function toast(text, error) {
-  const el = h("div", { class: error ? "toast error" : "toast" }, text);
-  $("toasts").append(el);
-  setTimeout(() => {
+  const close = () => {
+    if (el.classList.contains("out")) return;
     el.classList.add("out");
     setTimeout(() => el.remove(), 260);
-  }, error ? 8000 : 4500);
+  };
+  const life = h("span", { class: "toast-life" });
+  const el = h(
+    "div",
+    { class: error ? "toast error" : "toast", role: error ? "alert" : null },
+    h("span", { class: "toast-mark", "aria-hidden": "true" }, error ? "!" : "i"),
+    h("div", { class: "toast-text" }, h("b", {}, error ? "Error" : "OMG"), h("span", {}, text)),
+    h("button", { class: "toast-close", type: "button", "aria-label": "Dismiss", onclick: close }, "\u00d7"),
+    life,
+  );
+  const ms = error ? 8000 : 4500;
+  life.style.setProperty("--life", `${ms}ms`);
+  if (motion) life.addEventListener("animationend", close);
+  else setTimeout(close, ms);
+  $("toasts").append(el);
 }
 
 class Gone extends Error {}
