@@ -35,9 +35,7 @@ function chevron() {
 }
 
 function grow(el, percent) {
-  const value = `${Math.max(0, Math.min(100, percent))}%`;
-  if (state.entering && motion) requestAnimationFrame(() => requestAnimationFrame(() => { el.style.width = value; }));
-  else el.style.width = value;
+  el.style.width = `${Math.max(0, Math.min(100, percent))}%`;
 }
 
 function ago(seconds) {
@@ -818,13 +816,75 @@ async function scan(full) {
   }
 }
 
+function clock(seconds) {
+  const m = Math.floor(seconds / 60);
+  return `${m}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+}
+
+function scanView() {
+  const shown = { pct: 0, count: 0 };
+  const goal = { pct: 0, count: 0, total: 0, rate: 0, since: performance.now(), seconds: 0 };
+  const fill = $("progress-fill");
+  const text = {};
+  let frame = 0;
+  let last = performance.now();
+  const put = (id, value) => {
+    if (text[id] !== value) { text[id] = value; $(id).textContent = value; }
+  };
+  const tick = (now = performance.now()) => {
+    const k = motion ? 1 - Math.exp(-(now - last) / 220) : 1;
+    last = now;
+    shown.pct += (goal.pct - shown.pct) * k;
+    shown.count += (goal.count - shown.count) * k;
+    fill.style.transform = goal.total ? `scaleX(${shown.pct / 100})` : "";
+    put("scan-count", Math.round(shown.count).toLocaleString());
+    put("scan-pct", goal.total ? `${Math.round(shown.pct)}%` : "");
+    put("scan-rate", goal.rate ? `${goal.rate.toLocaleString()}/s` : "");
+    put("scan-time", clock(goal.seconds + (performance.now() - goal.since) / 1000));
+    frame = requestAnimationFrame(tick);
+  };
+  return {
+    start() {
+      const bar = $("scanning");
+      bar.classList.remove("leaving");
+      bar.hidden = false;
+      $("progress").hidden = false;
+      fill.style.transform = "scaleX(0)";
+      frame = requestAnimationFrame(tick);
+    },
+    update(job) {
+      goal.total = job.total || 0;
+      goal.pct = goal.total ? Math.min(99, (100 * job.progress) / goal.total) : 0;
+      goal.count = job.progress;
+      goal.rate = job.seconds ? Math.round(job.progress / job.seconds) : 0;
+      goal.seconds = job.seconds;
+      goal.since = performance.now();
+      $("progress").classList.toggle("unknown", !goal.total);
+    },
+    async stop() {
+      $("progress").classList.remove("unknown");
+      goal.pct = 100;
+      goal.total = goal.total || 1;
+      await new Promise((resolve) => setTimeout(resolve, motion ? 360 : 0));
+      cancelAnimationFrame(frame);
+      const bar = $("scanning");
+      bar.classList.add("leaving");
+      $("progress").classList.add("leaving");
+      await new Promise((resolve) => setTimeout(resolve, motion ? 260 : 0));
+      bar.hidden = true;
+      $("progress").hidden = true;
+      $("progress").classList.remove("leaving");
+      fill.style.transform = "scaleX(0)";
+    },
+  };
+}
+
 async function poll() {
   if (state.polling) return;
   state.polling = true;
   $("scan").disabled = true;
-  $("progress").hidden = false;
-  $("scanning").hidden = false;
-  $("progress-text").textContent = "Scanning";
+  const view = scanView();
+  view.start();
   try {
     for (;;) {
       const job = await api("/api/scan");
@@ -832,21 +892,15 @@ async function poll() {
         if (job.message) toast(job.message);
         break;
       }
-      const pct = job.total ? Math.min(99, (100 * job.progress) / job.total) : 0;
-      $("progress").classList.toggle("unknown", !job.total);
-      $("progress-fill").style.width = `${pct}%`;
-      $("progress-text").textContent = `Scanning · ${job.progress.toLocaleString()} entries${job.total ? ` · ${Math.round(pct)}%` : ""} · ${job.seconds}s`;
+      view.update(job);
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
   } catch (error) {
     if (!(error instanceof Gone)) toast(error.message, true);
   } finally {
+    await view.stop();
     state.polling = false;
     $("scan").disabled = false;
-    $("progress").hidden = true;
-    $("progress").classList.remove("unknown");
-    $("scanning").hidden = true;
-    $("progress-fill").style.width = "0";
     await refresh();
   }
 }
