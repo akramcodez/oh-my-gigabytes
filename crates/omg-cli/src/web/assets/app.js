@@ -48,25 +48,12 @@ function ago(seconds) {
 }
 
 function toast(text, error) {
-  const close = () => {
-    if (el.classList.contains("out")) return;
+  const el = h("div", { class: error ? "toast error" : "toast", role: error ? "alert" : null }, text);
+  $("toasts").append(el);
+  setTimeout(() => {
     el.classList.add("out");
     setTimeout(() => el.remove(), 260);
-  };
-  const life = h("span", { class: "toast-life" });
-  const el = h(
-    "div",
-    { class: error ? "toast error" : "toast", role: error ? "alert" : null },
-    h("span", { class: "toast-mark", "aria-hidden": "true" }, error ? "!" : "i"),
-    h("div", { class: "toast-text" }, h("b", {}, error ? "Error" : "OMG"), h("span", {}, text)),
-    h("button", { class: "toast-close", type: "button", "aria-label": "Dismiss", onclick: close }, "\u00d7"),
-    life,
-  );
-  const ms = error ? 8000 : 4500;
-  life.style.setProperty("--life", `${ms}ms`);
-  if (motion) life.addEventListener("animationend", close);
-  else setTimeout(close, ms);
-  $("toasts").append(el);
+  }, error ? 8000 : 4500);
 }
 
 class Gone extends Error {}
@@ -903,9 +890,10 @@ function scanView() {
     },
     update(job) {
       goal.total = job.total || 0;
-      goal.pct = goal.total ? Math.min(99, (100 * job.progress) / goal.total) : 0;
+      goal.pct = job.finishing ? 99 : goal.total ? Math.min(99, (100 * job.progress) / goal.total) : 0;
       goal.count = job.progress;
-      goal.rate = job.seconds ? Math.round(job.progress / job.seconds) : 0;
+      goal.rate = job.seconds && !job.finishing ? Math.round(job.progress / job.seconds) : 0;
+      put("scan-word", job.finishing ? "Finishing" : "Scanning");
       goal.seconds = job.seconds;
       goal.since = performance.now();
       $("progress").classList.toggle("unknown", !goal.total);

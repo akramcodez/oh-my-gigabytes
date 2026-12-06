@@ -360,112 +360,41 @@ a.button {
 }
 
 .toast {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 12px;
-  align-items: start;
-  padding: 12px 10px 14px 14px;
-  overflow: hidden;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 10px 14px;
   font-size: 0.875rem;
   color: var(--ink);
   background: var(--raised);
   border: 1px solid var(--rule-strong);
-  border-left: 3px solid var(--brand);
   box-shadow: var(--shadow);
   pointer-events: auto;
-  animation: toast-in 420ms var(--ease);
+  animation: toast-in 320ms var(--ease);
   transition: opacity 240ms var(--ease), transform 240ms var(--ease);
 }
 
-.toast.error {
-  border-left-color: var(--danger);
+.toast::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--good);
+  transform: translateY(-1px);
 }
 
-.toast-mark {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  font-family: var(--mono);
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--paper);
-  background: var(--brand);
-}
-
-.toast.error .toast-mark {
+.toast.error::before {
   background: var(--danger);
-}
-
-.toast-text {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.toast-text b {
-  font-family: var(--mono);
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-
-.toast.error .toast-text b {
-  color: var(--danger);
-}
-
-.toast-close {
-  width: 22px;
-  height: 22px;
-  margin-top: -2px;
-  padding: 0;
-  font-size: 1.05rem;
-  line-height: 1;
-  color: var(--ink-3);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.toast-close:hover {
-  color: var(--ink);
-}
-
-.toast-life {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  background: var(--brand);
-  opacity: 0.55;
-  transform-origin: left;
-  animation: toast-life var(--life, 4500ms) linear forwards;
-}
-
-.toast.error .toast-life {
-  background: var(--danger);
-}
-
-.toast:hover .toast-life {
-  animation-play-state: paused;
 }
 
 .toast.out {
   opacity: 0;
-  transform: translateX(-12px);
+  transform: translateY(6px);
 }
 
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(12px) scale(0.98); }
-}
-
-@keyframes toast-life {
-  to { transform: scaleX(0); }
+  from { opacity: 0; transform: translateY(8px); }
 }
 
 /* dialog */

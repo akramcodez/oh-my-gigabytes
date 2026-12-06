@@ -525,9 +525,11 @@ impl Server {
             return Ok(json!({ "running": false, "done": true, "message": text }));
         }
         if let Some(j) = job.as_ref() {
+            let raw = j.progress.load(Ordering::Relaxed);
             return Ok(json!({
                 "running": true,
-                "progress": j.progress.load(Ordering::Relaxed),
+                "progress": raw & !omg_core::scanner::FINISHING,
+                "finishing": raw & omg_core::scanner::FINISHING != 0,
                 "total": j.total,
                 "seconds": j.started.elapsed().as_secs(),
             }));
