@@ -1403,7 +1403,7 @@ fn suggested(index: &Index) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn big_project_output_is_suggested_with_proof_of_its_owner_and_a_size_floor_and_1_gib_even_in_use()
+fn big_project_output_is_suggested_with_proof_of_its_owner_and_a_size_floor_and_500_mb_even_in_use()
 {
     let (home, state) = setup();
     let h = home.path();
@@ -1418,9 +1418,9 @@ fn big_project_output_is_suggested_with_proof_of_its_owner_and_a_size_floor_and_
     // Worked on today: its output is listed, with when, but not suggested.
     write_bytes(&h.join("busy/Cargo.toml"), 10);
     write_bytes(&h.join("busy/target/debug/app"), 60 << 20);
-    // Unless it is 1 GiB or more.
+    // Unless it is 500 MB or more.
     write_bytes(&h.join("huge/package.json"), 10);
-    for part in 0..16 {
+    for part in 0..8 {
         write_bytes(
             &h.join(format!("huge/node_modules/pkg/{part}.bin")),
             64 << 20,

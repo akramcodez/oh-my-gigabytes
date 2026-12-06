@@ -35,7 +35,7 @@ pub(crate) fn shared_cargo_target(root: &std::path::Path) -> Option<Vec<u8>> {
 /// unless it reaches `ACTIVE_OUTPUT_MIN_BYTES`.
 pub const PROJECT_ACTIVE_DAYS: i64 = 7;
 /// Build output this large is suggested even while its project is in use (owner decision 2026-12-06).
-pub const ACTIVE_OUTPUT_MIN_BYTES: u64 = 1 << 30;
+pub const ACTIVE_OUTPUT_MIN_BYTES: u64 = 500 << 20;
 
 /// Folder names a build or package tool writes inside a project.
 pub(crate) const PROJECT_OUTPUT_NAMES: [&str; 12] = [
