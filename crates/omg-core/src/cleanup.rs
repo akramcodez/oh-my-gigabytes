@@ -1016,12 +1016,16 @@ impl Index {
         for finding in self.findings_in(1000, 0, false, home)? {
             // What its owner can recreate or does not need; never large files. Listing is not
             // deleting: every item still goes through a confirmed plan.
-            // Output of a project worked on this week is still in use: rebuilding it costs time.
-            let in_use = finding
-                .activity
-                .as_ref()
-                .and_then(|a| a.last())
-                .is_some_and(|at| crate::now() - at < crate::catalog::PROJECT_ACTIVE_DAYS * 86_400);
+            // Output of a project worked on this week is still in use and rebuilding it costs time,
+            // but past `ACTIVE_OUTPUT_MIN_BYTES` the space is worth more than the rebuild.
+            let in_use = finding.estimate < crate::catalog::ACTIVE_OUTPUT_MIN_BYTES
+                && finding
+                    .activity
+                    .as_ref()
+                    .and_then(|a| a.last())
+                    .is_some_and(|at| {
+                        crate::now() - at < crate::catalog::PROJECT_ACTIVE_DAYS * 86_400
+                    });
             let category = finding.rule.category.as_str();
             let suggested_kind = !LISTED_ONLY_CATEGORIES.contains(&category)
                 && (SUGGESTED_CATEGORIES.contains(&category) || aged_suggestion(&finding));
