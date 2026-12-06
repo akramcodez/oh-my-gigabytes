@@ -253,39 +253,30 @@ function diskMap(s) {
   ].filter((p) => p[2] > 0);
   const total = Math.max(1, parts.reduce((t, p) => t + p[2], 0));
   const bar = h("div", { class: "dm-bar" });
-  const notes = h("div", { class: "dm-notes" });
-  const ends = [];
-  let at = 0;
+  const keys = h("ul", { class: "dm-keys" });
+  const plot = h("div", { class: "dm-plot" }, bar, keys);
+  const focus = (kind) => {
+    for (const el of plot.querySelectorAll("[data-kind]")) el.classList.toggle("dim", kind !== null && el.dataset.kind !== kind);
+  };
   for (const [kind, name, bytes] of parts) {
-    const width = Math.max(0.6, (100 * bytes) / total);
-    const seg = h("span", { class: kind, title: `${name}: ${bytesText(bytes)}` });
-    grow(seg, width);
+    const seg = h("span", { class: kind, "data-kind": kind, title: `${name}: ${bytesText(bytes)}` });
+    grow(seg, Math.max(0.4, (100 * bytes) / total));
+    const key = h("li", { class: kind, "data-kind": kind },
+      h("i", {}), h("span", {}, name), h("b", {}, bytesText(bytes)), h("small", {}, share(bytes, total)));
+    for (const el of [seg, key]) {
+      el.addEventListener("mouseenter", () => focus(kind));
+      el.addEventListener("mouseleave", () => focus(null));
+    }
+    key.style.setProperty("--k", keys.children.length);
     bar.append(seg);
-    const mid = Math.min(97, at + width / 2);
-    const flip = mid > 72;
-    const from = flip ? mid - 18 : mid;
-    let level = ends.findIndex((end) => end < from - 1);
-    if (level < 0) level = ends.length;
-    ends[level] = flip ? mid : mid + 18;
-    const note = h("div", { class: flip ? `dm-note ${kind} end` : `dm-note ${kind}` }, h("b", {}, bytesText(bytes)), h("span", {}, `${name} · ${share(bytes, total)}`));
-    note.style.setProperty("--x", `${mid}%`);
-    note.style.setProperty("--lv", level);
-    notes.append(note);
-    at += width;
+    keys.append(key);
   }
-  notes.style.setProperty("--levels", ends.length);
-  const usedShare = v ? (100 * v.used) / Math.max(1, v.capacity) : 0;
-  const dims = h("div", { class: "dm-dims" },
-    h("div", { class: "dm-dim used" }, h("span", {}, v ? `used ${bytesText(v.used)}` : "used")),
-    h("div", { class: "dm-dim free" }, h("span", {}, v ? `free ${v.free}` : "free")));
-  dims.firstChild.style.setProperty("width", `${usedShare}%`);
-  if (usedShare < 30) dims.firstChild.classList.add("narrow");
   const head = h("div", { class: "dm-head" },
     h("div", { class: "dm-fig" }, h("small", {}, "Free space"), h("strong", {}, v ? v.free : "unknown"), h("span", {}, v ? v.label : "volume unknown")),
     h("div", { class: "dm-fig hot" }, h("small", {}, "OMG Trash"), h("strong", {}, s.marked_size), h("span", {}, `${s.marked.length} item(s) waiting`)),
     h("div", { class: "dm-fig" }, h("small", {}, "Can clear"), h("strong", {}, bytesText(clear)), h("span", {}, "found, not yet in OMG Trash")));
   return panel("Disk", { note: v ? `${bytesText(v.capacity)} capacity` : null, class: "diskmap" },
-    head, h("div", { class: "dm-plot" }, v ? dims : null, bar, notes));
+    head, plot);
 }
 
 function overview() {
