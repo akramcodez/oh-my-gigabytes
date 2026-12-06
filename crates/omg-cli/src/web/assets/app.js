@@ -253,30 +253,68 @@ function diskMap(s) {
   ].filter((p) => p[2] > 0);
   const total = Math.max(1, parts.reduce((t, p) => t + p[2], 0));
   const bar = h("div", { class: "dm-bar" });
-  const keys = h("ul", { class: "dm-keys" });
-  const plot = h("div", { class: "dm-plot" }, bar, keys);
-  const focus = (kind) => {
-    for (const el of plot.querySelectorAll("[data-kind]")) el.classList.toggle("dim", kind !== null && el.dataset.kind !== kind);
-  };
+  const ns = "http://www.w3.org/2000/svg";
+  const leads = document.createElementNS(ns, "svg");
+  leads.setAttribute("class", "dm-leads");
+  leads.setAttribute("aria-hidden", "true");
+  const notes = h("div", { class: "dm-notes" }, leads);
+  const placed = [];
   for (const [kind, name, bytes] of parts) {
-    const seg = h("span", { class: kind, "data-kind": kind, title: `${name}: ${bytesText(bytes)}` });
-    grow(seg, Math.max(0.4, (100 * bytes) / total));
-    const key = h("li", { class: kind, "data-kind": kind },
-      h("i", {}), h("span", {}, name), h("b", {}, bytesText(bytes)), h("small", {}, share(bytes, total)));
-    for (const el of [seg, key]) {
-      el.addEventListener("mouseenter", () => focus(kind));
-      el.addEventListener("mouseleave", () => focus(null));
-    }
-    key.style.setProperty("--k", keys.children.length);
+    const seg = h("span", { class: kind, title: `${name}: ${bytesText(bytes)}` });
+    grow(seg, Math.max(0.6, (100 * bytes) / total));
     bar.append(seg);
-    keys.append(key);
+    const note = h("div", { class: `dm-note ${kind}` }, h("b", {}, bytesText(bytes)), h("span", {}, `${name} · ${share(bytes, total)}`));
+    const path = document.createElementNS(ns, "path");
+    leads.append(path);
+    notes.append(note);
+    placed.push({ seg, note, path });
   }
+  new ResizeObserver(() => layoutNotes(notes, leads, placed)).observe(notes);
+  const usedShare = v ? (100 * v.used) / Math.max(1, v.capacity) : 0;
+  const dims = h("div", { class: "dm-dims" },
+    h("div", { class: "dm-dim used" }, h("span", {}, v ? `used ${bytesText(v.used)}` : "used")),
+    h("div", { class: "dm-dim free" }, h("span", {}, v ? `free ${v.free}` : "free")));
+  dims.firstChild.style.setProperty("width", `${usedShare}%`);
+  if (usedShare < 30) dims.firstChild.classList.add("narrow");
   const head = h("div", { class: "dm-head" },
     h("div", { class: "dm-fig" }, h("small", {}, "Free space"), h("strong", {}, v ? v.free : "unknown"), h("span", {}, v ? v.label : "volume unknown")),
     h("div", { class: "dm-fig hot" }, h("small", {}, "OMG Trash"), h("strong", {}, s.marked_size), h("span", {}, `${s.marked.length} item(s) waiting`)),
     h("div", { class: "dm-fig" }, h("small", {}, "Can clear"), h("strong", {}, bytesText(clear)), h("span", {}, "found, not yet in OMG Trash")));
   return panel("Disk", { note: v ? `${bytesText(v.capacity)} capacity` : null, class: "diskmap" },
-    head, plot);
+    head, h("div", { class: "dm-plot" }, v ? dims : null, bar, notes));
+}
+
+function layoutNotes(notes, leads, placed) {
+  const width = notes.clientWidth;
+  const gap = 22;
+  const wide = width >= 520 && placed.reduce((t, p) => t + p.note.offsetWidth + gap, 0) <= width;
+  notes.classList.toggle("stack", !wide);
+  if (!wide) return;
+  const band = 22;
+  let end = -gap;
+  for (const p of placed) {
+    p.mid = p.seg.offsetLeft + p.seg.offsetWidth / 2;
+    p.w = p.note.offsetWidth;
+    p.x = Math.max(p.mid, end + gap);
+    end = p.x + p.w;
+  }
+  let limit = width;
+  for (const p of [...placed].reverse()) {
+    p.x = Math.max(0, Math.min(p.x, limit - p.w));
+    limit = p.x - gap;
+  }
+  const right = placed.filter((p) => p.x >= p.mid);
+  const left = placed.filter((p) => p.x < p.mid);
+  const turn = (list, i, rising) => 4 + (band - 10) * (rising ? i : list.length - 1 - i) / Math.max(1, list.length - 1);
+  leads.setAttribute("viewBox", `0 0 ${width} ${band}`);
+  for (const p of placed) {
+    const list = p.x >= p.mid ? right : left;
+    const depth = turn(list, list.indexOf(p), list === left);
+    const x = Math.round(p.x) + 0.5;
+    const mid = Math.round(p.mid) + 0.5;
+    p.path.setAttribute("d", Math.abs(x - mid) < 2 ? `M${x} 0V${band}` : `M${mid} 0V${depth}H${x}V${band}`);
+    p.note.style.setProperty("left", `${p.x}px`);
+  }
 }
 
 function overview() {
