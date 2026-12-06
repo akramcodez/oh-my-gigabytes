@@ -134,7 +134,7 @@ class TerminalSmokeTests(unittest.TestCase):
                     database.close()
 
             try:
-                shown = read_until("no scan is running", 15)
+                shown = read_until("cleaning up", 15)
                 self.assertIn("Waiting for another omg task", shown, shown)
                 self.assertNotIn("Another omg scan is running", shown, shown)
                 self.assertEqual(scans(), [])
@@ -279,9 +279,9 @@ class TerminalSmokeTests(unittest.TestCase):
             subprocess.run([str(binary), "--state-dir", str(state), "scan", "--root", str(home)], check=True, capture_output=True, env=env)
             ui = Interface(binary, state, env)
             try:
-                self.assertTrue(ui.until("Press m for options"), ui.screen.text())
+                self.assertTrue(ui.until("m for options"), ui.screen.text())
                 ui.send(b"3")
-                self.assertTrue(ui.until("tier filter: all"), ui.screen.text())
+                self.assertTrue(ui.until("filter: all"), ui.screen.text())
                 self.assertIn("item(s) · ≈", ui.screen.text())
                 ui.send(b"2")
                 # Findings shows `~/.cache/uv` too: wait for Browse's own key bar and rows, or a key lands before the listing.
@@ -293,13 +293,13 @@ class TerminalSmokeTests(unittest.TestCase):
                 # Nothing is offered as a plain "Yes": the folder cannot go whole.
                 self.assertTrue(ui.until("Cannot delete this whole"), ui.screen.text())
                 # The box is drawn in pieces: wait for its last choice before judging it.
-                self.assertTrue(ui.until("Delete everything except the protected items"), ui.screen.text())
+                self.assertTrue(ui.until("Delete all but protected"), ui.screen.text())
                 self.assertIn("protected item", ui.screen.text())
                 self.assertNotIn("Yes, delete permanently", ui.screen.text())
                 self.assertTrue((cache / "aaa").exists())
                 ui.send(b"2")
                 # The plan around the protected folder says what stays and asks again.
-                self.assertTrue(ui.until("keeping 1 protected item"), ui.screen.text())
+                self.assertTrue(ui.until("keeps 1 protected item"), ui.screen.text())
                 self.assertTrue(ui.until("Yes, delete permanently"), ui.screen.text())
                 self.assertTrue((cache / "aaa").exists(), "nothing is removed before the second confirmation")
                 ui.send(b"2")
@@ -309,7 +309,7 @@ class TerminalSmokeTests(unittest.TestCase):
                 self.assertFalse((cache / "bbb" / "pkg" / "__init__.py").exists())
                 self.assertEqual((cache / "bbb" / "pkg" / ".aws" / "auth.py").read_text(), "library code")
                 ui.send(b"5")
-                self.assertTrue(ui.until("removed automatically"), ui.screen.text())
+                self.assertTrue(ui.until("kept 20 days"), ui.screen.text())
                 # One line for the folder, not one per piece deleted around the protected item.
                 self.assertTrue(ui.until("~/.cache/uv"), ui.screen.text())
                 self.assertNotIn("archive-v0", ui.screen.text())

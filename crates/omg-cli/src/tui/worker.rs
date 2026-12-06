@@ -411,7 +411,7 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                             for id in undo {
                                 index.unmark(id)?;
                             }
-                            send(Response::Info("Cancelled.".into()));
+                            send(Response::Info("Cancelled. Nothing was deleted.".into()));
                         }
                         Request::DockerPlan => {
                             match omg_core::docker::Engine::find(&home)? {
