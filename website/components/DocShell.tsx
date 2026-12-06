@@ -1,50 +1,23 @@
-import Link from "next/link";
-import { LuBookOpen, LuCompass } from "react-icons/lu";
-import { SiNpm } from "react-icons/si";
+import { ViewTransition } from "react";
 import SiteFooter from "@/components/SiteFooter";
-import Stars from "@/components/Stars";
 import TocSpy from "@/components/TocSpy";
-import { banner } from "@/lib/banner";
+import TopBar from "@/components/TopBar";
 import { starCount } from "@/lib/github";
-import { NPM } from "@/lib/site";
 
 export default async function DocShell({ current, children }: { current?: "docs" | "guides"; children: React.ReactNode }) {
   const stars = await starCount();
-  const [mark1, mark2] = banner(["OMG"]);
   return (
     <>
       <a className="skip" href="#main">
         Skip to content
       </a>
       <div className="frame">
-        <header className="topbar">
-          <Link href="/" className="brand" aria-label="OMG home">
-            <pre className="mark" aria-hidden="true">{`${mark1}\n${mark2}`}</pre>
-          </Link>
-          <nav aria-label="Site" className="topbar-actions">
-            <Link href="/docs" className="text-link" aria-label="Docs" aria-current={current === "docs" ? "page" : undefined}>
-              <LuBookOpen aria-hidden="true" />
-              <span className="nav-label">Docs</span>
-            </Link>
-            <Link
-              href="/guides"
-              className="text-link"
-              aria-label="Guides"
-              aria-current={current === "guides" ? "page" : undefined}
-            >
-              <LuCompass aria-hidden="true" />
-              <span className="nav-label">Guides</span>
-            </Link>
-            <a href={NPM} className="text-link" aria-label="npm package">
-              <SiNpm aria-hidden="true" />
-              <span className="nav-label">npm</span>
-            </a>
-            <Stars initial={stars} />
-          </nav>
-        </header>
-        <main id="main" tabIndex={-1}>
-          {children}
-        </main>
+        <TopBar stars={stars} current={current} />
+        <ViewTransition>
+          <main id="main" tabIndex={-1}>
+            {children}
+          </main>
+        </ViewTransition>
         <SiteFooter />
       </div>
     </>

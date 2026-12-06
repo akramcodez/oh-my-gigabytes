@@ -1,18 +1,16 @@
 import Link from "next/link";
+import { ViewTransition } from "react";
 import CopyCommand from "@/components/CopyCommand";
 import Downloads from "@/components/Downloads";
 import Sponsors from "@/components/Sponsors";
-import NavSponsors from "@/components/NavSponsors";
 import SponsorDialog from "@/components/SponsorDialog";
-import Stars from "@/components/Stars";
+import TopBar from "@/components/TopBar";
 import { starCount } from "@/lib/github";
 import { totalDownloads } from "@/lib/npm";
 import KeyNav from "@/components/KeyNav";
 import Terminal from "@/components/Terminal";
 import SiteFooter from "@/components/SiteFooter";
-import { banner } from "@/lib/banner";
-import { LuBookOpen, LuGithub } from "react-icons/lu";
-import { SiNpm } from "react-icons/si";
+import { LuGithub } from "react-icons/lu";
 import { DESCRIPTION, INSTALL, NAME, NPM, PERSON, REPO, SHOW_SPONSORS, SITE, VERSION, WEBSITE, X_URL, doc } from "@/lib/site";
 
 const SCHEMA = {
@@ -278,7 +276,6 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
 
 export default async function Home() {
   const [stars, downloads] = await Promise.all([starCount(), totalDownloads()]);
-  const [mark1, mark2] = banner(["OMG"]);
 
   return (
     <>
@@ -289,235 +286,221 @@ export default async function Home() {
       <KeyNav targets={NAV.map((n) => n.id)} />
 
       <div className="frame">
-        <header className="topbar">
-          <a href="#top" className="brand" aria-label="OMG home">
-            <pre className="mark" aria-hidden="true">{`${mark1}\n${mark2}`}</pre>
-          </a>
-          <nav aria-label="Project" className="topbar-actions">
-            {SHOW_SPONSORS && <NavSponsors />}
-            <Link href="/docs" className="text-link" aria-label="Docs">
-              <LuBookOpen aria-hidden="true" />
-              <span className="nav-label">Docs</span>
-            </Link>
-            <a href={NPM} className="text-link" aria-label="npm package">
-              <SiNpm aria-hidden="true" />
-              <span className="nav-label">npm</span>
-            </a>
-            <Stars initial={stars} />
-          </nav>
-        </header>
+        <TopBar stars={stars} current="home" />
 
-        <main id="main" tabIndex={-1}>
-          <section id="top" className="hero">
-            <p className="eyebrow">
-              v{VERSION} &middot; macOS, Linux and Windows <Downloads initial={downloads} />
-            </p>
-            <h1>
-              See where your disk went.
-              <br />
-              <em>Take it back on your terms.</em>
-            </h1>
-            <p className="lede">
-              Oh My Gigabytes (OMG) is a free, open source disk space analyzer for developers, from the terminal. It finds the caches, build folders
-              and old toolchains filling your disk, and deletes only what you confirm.
-            </p>
-            <div className="hero-actions">
-              <CopyCommand command={INSTALL} />
-              <a href={REPO} className="button">
-                <LuGithub aria-hidden="true" />
-                Source code
-              </a>
+        <ViewTransition>
+          <main id="main" tabIndex={-1}>
+            <section id="top" className="hero">
+              <p className="eyebrow">
+                v{VERSION} &middot; macOS, Linux and Windows <Downloads initial={downloads} />
+              </p>
+              <h1>
+                See where your disk went.
+                <br />
+                <em>Take it back on your terms.</em>
+              </h1>
+              <p className="lede">
+                Oh My Gigabytes (OMG) is a free, open source disk space analyzer for developers, from the terminal. It finds the caches, build folders
+                and old toolchains filling your disk, and deletes only what you confirm.
+              </p>
+              <div className="hero-actions">
+                <CopyCommand command={INSTALL} />
+                <a href={REPO} className="button">
+                  <LuGithub aria-hidden="true" />
+                  Source code
+                </a>
+              </div>
+              <p className="fine">
+                Node 22 or newer, then run <code>omg</code>. Linux, macOS 15+ on Apple silicon, Windows 11 x64.
+              </p>
+            </section>
+
+            <div className="stage">
+              <Terminal />
             </div>
-            <p className="fine">
-              Node 22 or newer, then run <code>omg</code>. Linux, macOS 15+ on Apple silicon, Windows 11 x64.
-            </p>
-          </section>
 
-          <div className="stage">
-            <Terminal />
-          </div>
-
-          <ul className="facts" aria-label="At a glance">
-            <li>
-              <strong>Local only</strong>
-              <span>A SQLite index on your machine. No telemetry, nothing uploaded.</span>
-            </li>
-            <li>
-              <strong>Metadata, not contents</strong>
-              <span>Names, sizes and times. Only Git&apos;s own config, refs and index are read, to judge old clones.</span>
-            </li>
-            <li>
-              <strong>Nothing goes without your yes</strong>
-              <span>Suggestions go to a list. Nothing moves until you confirm, or turn on auto delete for that list.</span>
-            </li>
-          </ul>
-
-          <section id="how" className="section" tabIndex={-1} aria-labelledby="how-title">
-            <SectionHead id="how-title" title="How it works" lead="Four steps. The last one is always yours." />
-            <ol className="steps">
-              {STEPS.map((step, i) => (
-                <li key={step.title}>
-                  <span className="num">{String(i + 1).padStart(2, "0")}</span>
-                  <h3>{step.title}</h3>
-                  <code>{step.cmd}</code>
-                  <p>{step.body}</p>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          <section id="finds" className="section" tabIndex={-1} aria-labelledby="finds-title">
-            <SectionHead
-              id="finds-title"
-              title="What it finds"
-              lead="Each finding is a fixed, reviewed rule with the evidence attached. Most are suggested after a scan; you can turn that off."
-            />
-            <ul className="grid">
-              {FINDS.map((f) => (
-                <li key={f.title}>
-                  <code className="tag">{f.tag}</code>
-                  <h3>{f.title}</h3>
-                  <p>{f.body}</p>
-                  {f.note && <p className="note">{f.note}</p>}
-                </li>
-              ))}
+            <ul className="facts" aria-label="At a glance">
+              <li>
+                <strong>Local only</strong>
+                <span>A SQLite index on your machine. No telemetry, nothing uploaded.</span>
+              </li>
+              <li>
+                <strong>Metadata, not contents</strong>
+                <span>Names, sizes and times. Only Git&apos;s own config, refs and index are read, to judge old clones.</span>
+              </li>
+              <li>
+                <strong>Nothing goes without your yes</strong>
+                <span>Suggestions go to a list. Nothing moves until you confirm, or turn on auto delete for that list.</span>
+              </li>
             </ul>
-          </section>
 
-          <section id="keys" className="section" tabIndex={-1} aria-labelledby="keys-title">
-            <SectionHead
-              id="keys-title"
-              title="Keyboard first"
-              lead="Four views and a handful of keys. Everything also works as a command that prints JSON."
-            />
-            <div className="split">
-              <dl className="keys">
-                {KEYS.map(([k, label]) => (
-                  <div key={k}>
-                    <dt>
-                      {k.split("  ").map((part) => (
-                        <kbd key={part}>{part}</kbd>
-                      ))}
-                    </dt>
-                    <dd>{label}</dd>
-                  </div>
-                ))}
-              </dl>
-              <ul className="commands">
-                {COMMANDS.map(([cmd, what]) => (
-                  <li key={cmd}>
-                    <code>
-                      <span className="prompt" aria-hidden="true">
-                        ${" "}
-                      </span>
-                      {cmd}
-                    </code>
-                    <span>{what}</span>
+            <section id="how" className="section" tabIndex={-1} aria-labelledby="how-title">
+              <SectionHead id="how-title" title="How it works" lead="Four steps. The last one is always yours." />
+              <ol className="steps">
+                {STEPS.map((step, i) => (
+                  <li key={step.title}>
+                    <span className="num">{String(i + 1).padStart(2, "0")}</span>
+                    <h3>{step.title}</h3>
+                    <code>{step.cmd}</code>
+                    <p>{step.body}</p>
                   </li>
                 ))}
-                <li>
-                  <Link href="/docs">Every command and option, explained</Link>
-                </li>
-              </ul>
-            </div>
-          </section>
+              </ol>
+            </section>
 
-          <section id="safety" className="section" tabIndex={-1} aria-labelledby="safety-title">
-            <SectionHead
-              id="safety-title"
-              title="What it never deletes"
-              lead="These refusals live in the deletion code itself. No flag, setting or catalog rule turns them off."
-            />
-            <div className="split">
-              <ul className="never">
-                {NEVER.map((item) => (
-                  <li key={item}>{item}</li>
+            <section id="finds" className="section" tabIndex={-1} aria-labelledby="finds-title">
+              <SectionHead
+                id="finds-title"
+                title="What it finds"
+                lead="Each finding is a fixed, reviewed rule with the evidence attached. Most are suggested after a scan; you can turn that off."
+              />
+              <ul className="grid">
+                {FINDS.map((f) => (
+                  <li key={f.title}>
+                    <code className="tag">{f.tag}</code>
+                    <h3>{f.title}</h3>
+                    <p>{f.body}</p>
+                    {f.note && <p className="note">{f.note}</p>}
+                  </li>
                 ))}
               </ul>
-              <div>
-                <div className="warning" role="note">
-                  <p className="warning-title">Delete is permanent</p>
-                  <p>
-                    OMG does not move files to the system trash and there is no undo. Freed space can be less than shown, because hard links,
-                    APFS clones and snapshots share data.
-                  </p>
-                </div>
-                <ul className="rules">
-                  {RULES.map((rule) => (
-                    <li key={rule}>{rule}</li>
+            </section>
+
+            <section id="keys" className="section" tabIndex={-1} aria-labelledby="keys-title">
+              <SectionHead
+                id="keys-title"
+                title="Keyboard first"
+                lead="Four views and a handful of keys. Everything also works as a command that prints JSON."
+              />
+              <div className="split">
+                <dl className="keys">
+                  {KEYS.map(([k, label]) => (
+                    <div key={k}>
+                      <dt>
+                        {k.split("  ").map((part) => (
+                          <kbd key={part}>{part}</kbd>
+                        ))}
+                      </dt>
+                      <dd>{label}</dd>
+                    </div>
                   ))}
+                </dl>
+                <ul className="commands">
+                  {COMMANDS.map(([cmd, what]) => (
+                    <li key={cmd}>
+                      <code>
+                        <span className="prompt" aria-hidden="true">
+                          ${" "}
+                        </span>
+                        {cmd}
+                      </code>
+                      <span>{what}</span>
+                    </li>
+                  ))}
+                  <li>
+                    <Link href="/docs">Every command and option, explained</Link>
+                  </li>
                 </ul>
               </div>
-            </div>
-          </section>
+            </section>
 
-          <section id="platforms" className="section" tabIndex={-1} aria-labelledby="platforms-title">
-            <SectionHead
-              id="platforms-title"
-              title="Platforms"
-              lead="Native scanning on all three. No platform is certified; the test records are in the repository."
-            />
-            <div className="table-wrap">
-              <table className="platforms">
-                <thead>
-                  <tr>
-                    <th scope="col">System</th>
-                    <th scope="col">Scans</th>
-                    <th scope="col">Deletes on</th>
-                    <th scope="col">Notes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {PLATFORMS.map((p) => (
-                    <tr key={p.os}>
-                      <th scope="row">
-                        {p.os}
-                        <span>{p.detail}</span>
-                      </th>
-                      <td data-label="Scans">{p.scans}</td>
-                      <td data-label="Deletes on">{p.deletes}</td>
-                      <td data-label="Notes">{p.note}</td>
-                    </tr>
+            <section id="safety" className="section" tabIndex={-1} aria-labelledby="safety-title">
+              <SectionHead
+                id="safety-title"
+                title="What it never deletes"
+                lead="These refusals live in the deletion code itself. No flag, setting or catalog rule turns them off."
+              />
+              <div className="split">
+                <ul className="never">
+                  {NEVER.map((item) => (
+                    <li key={item}>{item}</li>
                   ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="fine pad">
-              Not in this release: moving to the system trash, a background service on macOS or Windows, Authenticode
-              signing, Apple notarization, Intel Macs, Windows on Arm and musl. Test records:{" "}
-              <a href={doc("docs/linux-qualification.md")}>Linux</a>, <a href={doc("docs/macos-evidence.md")}>macOS</a>,{" "}
-              <a href={doc("docs/windows-evidence.md")}>Windows</a>.
-            </p>
-          </section>
+                </ul>
+                <div>
+                  <div className="warning" role="note">
+                    <p className="warning-title">Delete is permanent</p>
+                    <p>
+                      OMG does not move files to the system trash and there is no undo. Freed space can be less than shown, because hard links,
+                      APFS clones and snapshots share data.
+                    </p>
+                  </div>
+                  <ul className="rules">
+                    {RULES.map((rule) => (
+                      <li key={rule}>{rule}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </section>
 
-          <section id="faq" className="section" tabIndex={-1} aria-labelledby="faq-title">
-            <SectionHead id="faq-title" title="Questions" />
-            <div className="faq">
-              {FAQ.map((item) => (
-                <details key={item.q}>
-                  <summary>{item.q}</summary>
-                  <div className="faq-answer">{item.a}</div>
-                </details>
-              ))}
-            </div>
-          </section>
+            <section id="platforms" className="section" tabIndex={-1} aria-labelledby="platforms-title">
+              <SectionHead
+                id="platforms-title"
+                title="Platforms"
+                lead="Native scanning on all three. No platform is certified; the test records are in the repository."
+              />
+              <div className="table-wrap">
+                <table className="platforms">
+                  <thead>
+                    <tr>
+                      <th scope="col">System</th>
+                      <th scope="col">Scans</th>
+                      <th scope="col">Deletes on</th>
+                      <th scope="col">Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {PLATFORMS.map((p) => (
+                      <tr key={p.os}>
+                        <th scope="row">
+                          {p.os}
+                          <span>{p.detail}</span>
+                        </th>
+                        <td data-label="Scans">{p.scans}</td>
+                        <td data-label="Deletes on">{p.deletes}</td>
+                        <td data-label="Notes">{p.note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="fine pad">
+                Not in this release: moving to the system trash, a background service on macOS or Windows, Authenticode
+                signing, Apple notarization, Intel Macs, Windows on Arm and musl. Test records:{" "}
+                <a href={doc("docs/linux-qualification.md")}>Linux</a>, <a href={doc("docs/macos-evidence.md")}>macOS</a>,{" "}
+                <a href={doc("docs/windows-evidence.md")}>Windows</a>.
+              </p>
+            </section>
 
-          {SHOW_SPONSORS && (
-            <>
-              <section id="sponsors" className="section" tabIndex={-1} aria-labelledby="sponsors-title">
-                <Sponsors />
-              </section>
-              <SponsorDialog />
-            </>
-          )}
+            <section id="faq" className="section" tabIndex={-1} aria-labelledby="faq-title">
+              <SectionHead id="faq-title" title="Questions" />
+              <div className="faq">
+                {FAQ.map((item) => (
+                  <details key={item.q}>
+                    <summary>{item.q}</summary>
+                    <div className="faq-answer">{item.a}</div>
+                  </details>
+                ))}
+              </div>
+            </section>
 
-          <section className="cta" aria-label="Install">
-            <h2>
-              Your gigabytes, <em>accounted for.</em>
-            </h2>
-            <CopyCommand command={INSTALL} />
-          </section>
-        </main>
+            {SHOW_SPONSORS && (
+              <>
+                <section id="sponsors" className="section" tabIndex={-1} aria-labelledby="sponsors-title">
+                  <Sponsors />
+                </section>
+                <SponsorDialog />
+              </>
+            )}
+
+            <section className="cta" aria-label="Install">
+              <h2>
+                Your gigabytes, <em>accounted for.</em>
+              </h2>
+              <CopyCommand command={INSTALL} />
+            </section>
+          </main>
+        </ViewTransition>
 
         <SiteFooter />
       </div>
