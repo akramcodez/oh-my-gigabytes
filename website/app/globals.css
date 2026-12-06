@@ -1473,6 +1473,194 @@ main:focus {
   .footer-brand {
     grid-column: 1 / -1;
   }
+
+  .topbar {
+    height: 56px;
+  }
+
+  .mark {
+    font-size: 7px;
+  }
+
+  .topbar-actions .text-link {
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+  }
+
+  .topbar-actions .text-link svg,
+  .star-link > svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .topbar-actions .text-link[href*="npmjs"] svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .star-link {
+    height: 30px;
+    padding: 0 3px 0 7px;
+    border-radius: 6px;
+  }
+
+  .star-count {
+    padding: 1px 6px;
+    font-size: 0.72rem;
+  }
+
+  .hero {
+    padding: 40px var(--pad) 36px;
+  }
+
+  .hero .eyebrow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-bottom: 18px;
+    font-size: 0.72rem;
+  }
+
+  .hero .eyebrow > [aria-hidden="true"] {
+    display: none;
+  }
+
+  .hero h1 {
+    font-size: clamp(1.75rem, 8vw, 2.2rem);
+    line-height: 1.08;
+  }
+
+  .lede {
+    margin: 18px 0 24px;
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+
+  .hero-actions {
+    gap: 10px;
+  }
+
+  .copy {
+    gap: 10px;
+    min-height: 42px;
+    padding-left: 12px;
+    font-size: 0.82rem;
+  }
+
+  .copy-button {
+    margin-left: auto;
+    padding: 7px;
+  }
+
+  .button {
+    min-height: 42px;
+    font-size: 0.9rem;
+  }
+
+  .fine {
+    margin-top: 12px;
+    font-size: 0.8rem;
+  }
+
+  .stage {
+    padding-bottom: 32px;
+  }
+
+  .facts li {
+    padding: 16px var(--pad);
+  }
+
+  .section-head {
+    padding: 40px var(--pad) 24px;
+  }
+
+  .section-head h2 {
+    font-size: clamp(1.6rem, 7.5vw, 1.9rem);
+  }
+
+  .section-lead {
+    font-size: 0.95rem;
+  }
+
+  .steps li,
+  .grid li {
+    padding: 20px var(--pad) 24px;
+  }
+
+  .num {
+    margin-bottom: 10px;
+  }
+
+  .tag {
+    margin-bottom: 8px;
+  }
+
+  .steps h3,
+  .grid h3 {
+    font-size: 1.25rem;
+  }
+
+  .split > * {
+    padding: 20px var(--pad) 28px;
+  }
+
+  .keys dt {
+    align-items: flex-start;
+  }
+
+  .never li {
+    padding: 9px 0;
+    font-size: 1.05rem;
+  }
+
+  .warning {
+    padding: 14px 16px;
+  }
+
+  .platforms tbody th {
+    font-size: 1.15rem;
+  }
+
+  .faq summary {
+    padding: 16px var(--pad);
+    font-size: 1.08rem;
+  }
+
+  .cta {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding: 48px var(--pad);
+  }
+
+  .cta h2 {
+    font-size: clamp(1.7rem, 8.5vw, 2rem);
+  }
+
+  .footer {
+    padding: 36px var(--pad) 32px;
+  }
+
+  .footer-top {
+    gap: 28px 24px;
+  }
+
+  .footer-brand .mark {
+    font-size: 14px;
+  }
+
+  .footer-col ul {
+    gap: 2px;
+  }
+
+  .footer-col a {
+    display: inline-block;
+    padding: 5px 0;
+  }
+
+  .footer-bottom {
+    margin-top: 28px;
+  }
 }
 
 #sponsors-title em {
@@ -2479,7 +2667,62 @@ html {
   }
 
   .docs-section h2 {
+    margin-top: 40px;
     font-size: 1.55rem;
+  }
+
+  .docs-body {
+    padding: 24px var(--pad) 48px;
+    font-size: 0.95rem;
+    line-height: 1.65;
+  }
+
+  .docs-toc {
+    margin-bottom: 24px;
+  }
+
+  .docs-toc a {
+    padding: 6px 8px;
+  }
+
+  .docs-head {
+    padding-bottom: 24px;
+  }
+
+  .docs-head h1 {
+    font-size: clamp(1.75rem, 8vw, 2.1rem);
+  }
+
+  .docs-lede {
+    margin-top: 14px;
+    font-size: 1rem;
+  }
+
+  .docs-section h3 {
+    margin-top: 24px;
+    font-size: 1.02rem;
+  }
+
+  .cmd {
+    margin-top: 28px;
+    padding-top: 22px;
+  }
+
+  .shell {
+    padding: 12px 14px;
+    font-size: 0.8rem;
+  }
+
+  .doc-table {
+    font-size: 0.86rem;
+  }
+
+  .note {
+    padding: 12px 14px;
+  }
+
+  .index a {
+    padding: 20px var(--pad) 24px;
   }
 }
 
