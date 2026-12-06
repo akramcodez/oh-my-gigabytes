@@ -2024,6 +2024,7 @@ html {
 .docs {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
+  background: linear-gradient(var(--rule), var(--rule)) 247px 0 / 1px 100% no-repeat;
 }
 
 .docs-nav {
@@ -2033,7 +2034,6 @@ html {
   max-height: calc(100vh - 60px);
   overflow-y: auto;
   padding: 36px 20px 48px var(--pad);
-  border-right: 1px solid var(--rule);
   font-size: 0.88rem;
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
@@ -2435,6 +2435,7 @@ html {
 @media (max-width: 960px) {
   .docs {
     grid-template-columns: minmax(0, 1fr);
+    background: none;
   }
 
   .docs-nav {
