@@ -239,23 +239,76 @@ function stat(name, value, sub, pill, i, hot) {
   return el;
 }
 
+function diskMap(s) {
+  const v = s.volume;
+  const trash = s.marked.reduce((t, m) => t + (m.bytes || 0), 0);
+  const clear = s.findings.filter((f) => f.tier !== "protected" && !inTrash(f.path)).reduce((t, f) => t + (f.bytes || 0), 0);
+  const scanned = Math.max(0, (s.indexed_bytes || 0) - trash - clear);
+  const outside = v ? Math.max(0, v.used - trash - clear - scanned) : 0;
+  const free = v ? Math.max(0, v.capacity - v.used) : 0;
+  const parts = [
+    ["trash", "OMG Trash", trash],
+    ["clear", "can clear", clear],
+    ["scanned", "rest of scan", scanned],
+    ["outside", "not scanned", outside],
+    ["free", "free", free],
+  ].filter((p) => p[2] > 0);
+  const total = Math.max(1, parts.reduce((t, p) => t + p[2], 0));
+  const bar = h("div", { class: "dm-bar" });
+  const notes = h("div", { class: "dm-notes" });
+  const ends = [];
+  let at = 0;
+  for (const [kind, name, bytes] of parts) {
+    const width = Math.max(0.6, (100 * bytes) / total);
+    const seg = h("span", { class: kind, title: `${name}: ${bytesText(bytes)}` });
+    grow(seg, width);
+    bar.append(seg);
+    const mid = Math.min(97, at + width / 2);
+    const flip = mid > 72;
+    const from = flip ? mid - 18 : mid;
+    let level = ends.findIndex((end) => end < from - 1);
+    if (level < 0) level = ends.length;
+    ends[level] = flip ? mid : mid + 18;
+    const note = h("div", { class: flip ? `dm-note ${kind} end` : `dm-note ${kind}` }, h("b", {}, bytesText(bytes)), h("span", {}, `${name} · ${share(bytes, total)}`));
+    note.style.setProperty("--x", `${mid}%`);
+    note.style.setProperty("--lv", level);
+    notes.append(note);
+    at += width;
+  }
+  notes.style.setProperty("--levels", ends.length);
+  const usedShare = v ? (100 * v.used) / Math.max(1, v.capacity) : 0;
+  const dims = h("div", { class: "dm-dims" },
+    h("div", { class: "dm-dim used" }, h("span", {}, v ? `used ${bytesText(v.used)}` : "used")),
+    h("div", { class: "dm-dim free" }, h("span", {}, v ? `free ${v.free}` : "free")));
+  dims.firstChild.style.setProperty("width", `${usedShare}%`);
+  if (usedShare < 30) dims.firstChild.classList.add("narrow");
+  const head = h("div", { class: "dm-head" },
+    h("div", { class: "dm-fig" }, h("small", {}, "Free space"), h("strong", {}, v ? v.free : "unknown"), h("span", {}, v ? v.label : "volume unknown")),
+    h("div", { class: "dm-fig hot" }, h("small", {}, "OMG Trash"), h("strong", {}, s.marked_size), h("span", {}, `${s.marked.length} item(s) waiting`)),
+    h("div", { class: "dm-fig" }, h("small", {}, "Can clear"), h("strong", {}, bytesText(clear)), h("span", {}, "found, not yet in OMG Trash")));
+  return panel("Disk", { note: v ? `${bytesText(v.capacity)} capacity` : null, class: "diskmap" },
+    head, h("div", { class: "dm-plot" }, v ? dims : null, bar, notes));
+}
+
 function overview() {
   const s = state.summary;
   const out = [];
   const used = usedPercent(s);
+  const v = s.volume;
   out.push(page(s.scanned ? `scanned ${ago(s.scanned)}` : "Not scanned yet",
     s.marked.length ? [`${s.marked_size} `, h("em", {}, "ready to clear.")] : s.scanned ? ["Your disk, ", h("em", {}, "explained.")] : ["Scan to ", h("em", {}, "start.")],
     s.scanned ? "Add what you want gone to OMG Trash. Nothing moves until you delete it there." : "Press Scan. OMG reads sizes only, never file contents."));
   const shownFindings = s.findings.reduce((t, f) => t + (f.bytes || 0), 0);
+  out.push(diskMap(s));
   out.push(h("div", { class: "stats" },
-    stat("Free space", s.volume ? s.volume.free : "unknown", s.volume ? s.volume.label : "volume unknown", s.volume ? [`${Math.round(used)}% used`] : null, 0),
-    stat("OMG Trash", s.marked_size, `${s.marked.length} item(s) waiting`, s.marked.length ? ["ready", "brand"] : null, 1, s.marked.length > 0),
-    stat("Findings", String(s.findings.length), shownFindings ? `about ${bytesText(shownFindings)} listed` : "nothing listed", null, 2),
-    stat("Freed by OMG", s.freed, `${s.indexed} scanned`, s.trend ? [`${s.trend} since last scan`, s.trend.startsWith("−") ? "good" : "warn"] : null, 3)));
+    stat("Findings", String(s.findings.length), shownFindings ? `about ${bytesText(shownFindings)} listed` : "nothing listed", null, 0),
+    stat("Disk used", v ? `${Math.round(used)}%` : "unknown", v ? v.label : "volume unknown", null, 1),
+    stat("Scanned", s.indexed, s.scanned ? `scanned ${ago(s.scanned)}` : "not scanned yet", null, 2),
+    stat("Freed by OMG", s.freed, "deleted through OMG", s.trend ? [`${s.trend} since last scan`, s.trend.startsWith("−") ? "good" : "warn"] : null, 3)));
   if (s.auto.on) out.push(h("p", { class: "notice" }, h("b", {}, "Auto delete is on"), ` (${s.auto.period}). ${s.auto.next}`));
   const row = h("div", { class: "row-2" });
-  if (s.volume) row.append(diskPanel(s, used));
-  if (s.top.length) row.append(columnsPanel(s));
+  if (s.top.length) row.append(spacePanel(s));
+  if (s.scanned) row.append(clearPanel(s));
   if (row.children.length) out.push(row);
   const lists = h("div", { class: "row-2 even" });
   lists.append(panel("Findings", { note: s.findings.length ? `${s.findings.length} found` : null, action: s.findings.length ? link("View all", "#findings") : null },
@@ -284,47 +337,74 @@ function bytesText(n) {
   return `${n.toFixed(i ? 2 : 0)} ${UNITS[i]}`;
 }
 
-function diskPanel(s, used) {
-  const cap = Math.max(1, s.volume.capacity);
-  const trashBytes = s.marked.reduce((t, m) => t + (m.bytes || 0), 0);
-  const usedCells = Math.round(used);
-  const trashCells = trashBytes ? Math.max(1, Math.round((100 * trashBytes) / cap)) : 0;
-  const cells = h("div", { class: "blocks", role: "img", "aria-label": `${Math.round(used)}% of the disk used` });
-  for (let i = 0; i < 100; i++) {
-    const kind = i < usedCells - trashCells ? "used" : i < usedCells ? "trash" : "free";
-    const cell = h("span", { class: kind });
-    cell.style.setProperty("--d", `${(i % 10) * 18 + Math.floor(i / 10) * 18}ms`);
-    cells.append(cell);
-  }
-  return panel("Disk", { note: "each block is 1%", class: "disk" },
-    cells,
-    h("div", { class: "legend" },
-      h("span", {}, h("i", { class: "used" }), `Used ${Math.round(used)}%`),
-      trashCells ? h("span", {}, h("i", { class: "trash" }), `OMG Trash ${s.marked_size}`) : null,
-      h("span", {}, h("i", { class: "free" }), `Free ${s.volume.free}`)));
+function share(n, total) {
+  const p = (100 * n) / Math.max(1, total);
+  return p >= 10 ? `${Math.round(p)}%` : `${p.toFixed(1)}%`;
 }
 
-function columnsPanel(s) {
-  const top = s.top.slice(0, 10);
+function meterBar(parts) {
+  const el = h("div", { class: "split", "aria-hidden": "true" });
+  for (const [kind, percent, title] of parts) {
+    if (percent <= 0) continue;
+    const seg = h("span", { class: kind, title: title || null });
+    grow(seg, percent);
+    el.append(seg);
+  }
+  return el;
+}
+
+function spacePanel(s) {
+  const total = Math.max(s.indexed_bytes || 0, s.top.reduce((t, c) => t + c.bytes, 0));
+  const top = s.top.slice(0, 8);
   const max = Math.max(1, top[0].bytes);
-  const chart = h("div", { class: "columns" });
-  top.forEach((c, i) => {
-    const level = Math.max(1, Math.round((14 * c.bytes) / max));
-    const marked = inTrash(c.path);
-    const stack = h("div", { class: "stack" });
-    for (let d = 0; d < 14; d++) {
-      const dot = h("span", { class: d < level ? (marked ? "on trash" : "on") : "" });
-      dot.style.setProperty("--d", `${i * 30 + d * 22}ms`);
-      stack.append(dot);
-    }
-    chart.append(h("button", {
-      type: "button",
-      class: "column",
-      title: `${c.name}: ${c.size}`,
-      onclick: c.dir ? () => openDir(c.p) : null,
-    }, h("span", { class: "column-size" }, c.size), stack, h("span", { class: "column-name" }, c.name)));
+  const rest = total - top.slice(0, 6).reduce((t, c) => t + c.bytes, 0);
+  const parts = top.slice(0, 6).map((c, i) => [inTrash(c.path) ? "trash" : `tone${i}`, (100 * c.bytes) / total, `${c.name}: ${c.size}`]);
+  if (rest > 0) parts.push(["rest", (100 * rest) / total, `everything else: ${bytesText(rest)}`]);
+  const list = rows(top, (c) => {
+    const fill = h("span");
+    grow(fill, (100 * c.bytes) / max);
+    return h("li", { class: c.dir ? "row bar-row click" : "row bar-row", onclick: c.dir ? () => openDir(c.p) : null },
+      h("span", { class: "bar-name" }, h("strong", {}, c.name), inTrash(c.path) ? h("span", { class: "tag brand" }, "in OMG Trash") : null),
+      h("span", { class: inTrash(c.path) ? "hbar trash" : "hbar" }, fill),
+      h("span", { class: "size" }, c.size),
+      h("span", { class: "share" }, share(c.bytes, total)));
   });
-  return panel("Largest folders", { note: s.indexed + " scanned", action: link("Browse", "#browse"), class: "chart" }, chart);
+  return panel("Where the space goes", { note: `${s.indexed} scanned`, action: link("Browse", "#browse"), class: "space" },
+    meterBar(parts), list);
+}
+
+function clearPanel(s) {
+  const groups = new Map();
+  for (const f of s.findings) {
+    if (f.tier === "protected") continue;
+    const g = groups.get(f.category) || { bytes: 0, n: 0, trash: 0 };
+    g.bytes += f.bytes || 0;
+    g.n += 1;
+    if (inTrash(f.path)) g.trash += f.bytes || 0;
+    groups.set(f.category, g);
+  }
+  const sorted = [...groups.entries()].sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 8);
+  const total = sorted.reduce((t, [, g]) => t + g.bytes, 0);
+  const max = Math.max(1, sorted.length ? sorted[0][1].bytes : 1);
+  const body = sorted.length
+    ? [
+      h("div", { class: "big" }, h("strong", {}, bytesText(total)), h("span", {}, `in ${s.findings.length} finding(s), ${s.marked_size} already in OMG Trash`)),
+      rows(sorted, ([category, g]) => {
+        const all = h("span");
+        const marked = h("span", { class: "in" });
+        grow(all, (100 * g.bytes) / max);
+        grow(marked, (100 * g.trash) / Math.max(1, g.bytes));
+        all.append(marked);
+        return h("li", { class: "row bar-row click", onclick: () => { state.filter = category; location.hash = "findings"; } },
+          h("span", { class: "bar-name" }, h("strong", {}, label(category)), h("small", {}, `${g.n}`)),
+          h("span", { class: "hbar stacked" }, all),
+          h("span", { class: "size" }, bytesText(g.bytes)),
+          h("span", { class: "share" }, share(g.bytes, total)));
+      }),
+      h("div", { class: "legend" }, h("span", {}, h("i", { class: "used" }), "found"), h("span", {}, h("i", { class: "trash" }), "in OMG Trash")),
+    ]
+    : empty(s.scanned ? "Nothing to clear." : "Scan first.");
+  return panel("What you can clear", { note: "by kind", action: s.findings.length ? link("Findings", "#findings") : null, class: "clear" }, body);
 }
 
 function stagger(list, items, make) {

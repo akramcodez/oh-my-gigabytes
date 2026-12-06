@@ -434,6 +434,7 @@ impl Server {
                 "free": omg_core::bytes(capacity.saturating_sub(used)),
             })),
             "indexed": omg_core::bytes(s.status.unique_allocated),
+            "indexed_bytes": s.status.unique_allocated,
             "rollups": s.rollups,
             "trend": s.trend_delta.map(signed),
             "freed": omg_core::bytes(s.freed),
