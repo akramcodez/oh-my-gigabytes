@@ -31,8 +31,11 @@ pub(crate) fn shared_cargo_target(root: &std::path::Path) -> Option<Vec<u8>> {
     crate::rollup::relative_raw(root, &target).filter(|p| !p.is_empty())
 }
 
-/// Projects worked on within this many days keep their build output out of suggestions.
+/// Projects worked on within this many days keep their build output out of suggestions,
+/// unless it reaches `ACTIVE_OUTPUT_MIN_BYTES`.
 pub const PROJECT_ACTIVE_DAYS: i64 = 7;
+/// Build output this large is suggested even while its project is in use (owner decision 2026-12-06).
+pub const ACTIVE_OUTPUT_MIN_BYTES: u64 = 1 << 30;
 
 /// Folder names a build or package tool writes inside a project.
 pub(crate) const PROJECT_OUTPUT_NAMES: [&str; 12] = [
