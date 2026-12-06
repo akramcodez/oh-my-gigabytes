@@ -96,14 +96,14 @@ async function act(path, body) {
 }
 
 function gate(text) {
-  document.querySelector(".topbar-actions").hidden = true;
-  $("tabs").hidden = true;
-  $("progress").hidden = true;
+  document.querySelector(".side").hidden = true;
+  document.querySelector(".topbar").hidden = true;
   $("scanning").hidden = true;
   const main = $("main");
   main.className = "enter";
   main.replaceChildren(
     h("section", { class: "gate" },
+      h("pre", { class: "mark", "aria-hidden": "true" }, "█▀█ █▀▄▀█ █▀▀\n█▄█ █ ▀ █ █▄█"),
       h("h1", {}, text),
       h("p", {}, "Run ", h("code", {}, "omg web"), " for a new link.")),
   );
@@ -161,16 +161,32 @@ function route() {
 function skeleton() {
   const main = $("main");
   main.className = "";
-  main.replaceChildren(h("div", { class: "list" }, [0, 1, 2, 3, 4, 5].map(() => h("div", { class: "skeleton" }))));
+  main.replaceChildren(h("div", { class: "panel" }, [0, 1, 2, 3, 4, 5].map(() => h("div", { class: "skeleton" }))));
+}
+
+function usedPercent(s) {
+  return s.volume ? (100 * s.volume.used) / Math.max(1, s.volume.capacity) : 0;
 }
 
 function draw() {
   const s = state.summary;
   if (!s) return;
-  $("free").textContent = s.volume ? `${s.volume.free} free` : "";
-  $("free").title = s.volume ? s.volume.label : "";
   $("n-findings").textContent = s.findings.length || "";
   $("n-trash").textContent = s.marked.length || "";
+  $("where").replaceChildren(...[
+    s.scanned ? h("strong", {}, s.root) : h("strong", {}, "Not scanned yet"),
+    s.scanned ? h("span", {}, `scanned ${ago(s.scanned)}`) : null,
+    s.scanned ? h("span", { class: "wide" }, `${s.entries.toLocaleString()} entries`) : null,
+    s.unreadable ? h("span", { class: "wide" }, `${s.unreadable} unreadable`) : null].filter(Boolean));
+  const disk = $("side-disk");
+  if (s.volume) {
+    const fill = h("span");
+    fill.style.width = `${usedPercent(s)}%`;
+    disk.replaceChildren(
+      h("div", { class: "side-disk-head" }, h("span", {}, "Disk"), h("b", {}, `${s.volume.free} free`)),
+      h("div", { class: "meter", title: s.volume.label }, fill),
+      h("small", {}, s.volume.label));
+  } else disk.replaceChildren();
   const key = state.view === "browse" && state.dir ? `browse:${state.dir.p}` : state.view;
   state.entering = key !== state.drawn;
   state.drawn = key;
@@ -190,81 +206,125 @@ function empty(text, hint) {
   return h("div", { class: "empty" }, h("p", {}, text), hint ? h("small", {}, hint) : null);
 }
 
-function head(kicker, title, lead, ...buttons) {
+function page(kicker, title, lead, ...buttons) {
   const shown = buttons.flat().filter(Boolean);
-  return h("div", { class: "section-head" },
+  return h("div", { class: "page-head" },
     h("div", {},
-      kicker ? h("div", { class: "kicker" }, kicker) : null,
-      h("h2", {}, title),
-      lead ? h("p", { class: "section-lead" }, lead) : null),
+      h("div", { class: "kicker" }, kicker),
+      h("h1", {}, title),
+      lead ? h("p", { class: "lead" }, lead) : null),
     shown.length ? h("div", { class: "head-actions" }, shown) : null);
 }
 
-function section(...children) {
-  return h("section", { class: "section" }, children);
+function panel(title, extra, ...children) {
+  const el = h("section", { class: `panel ${extra.class || ""}`.trim() },
+    h("header", { class: "panel-head" },
+      h("h2", {}, title),
+      extra.note ? h("span", { class: "panel-note" }, extra.note) : null,
+      extra.action || null),
+    children);
+  return el;
+}
+
+function link(text, href) {
+  return h("a", { class: "button small", href }, text);
+}
+
+function stat(name, value, sub, pill, i, hot) {
+  const el = h("article", { class: hot ? "stat hot" : "stat" },
+    h("div", { class: "stat-top" }, h("span", {}, name), pill ? h("span", { class: `pill ${pill[1] || ""}`.trim() }, pill[0]) : null),
+    h("strong", {}, value),
+    h("small", {}, sub));
+  el.style.setProperty("--i", i);
+  return el;
 }
 
 function overview() {
   const s = state.summary;
   const out = [];
-  const facts = s.scanned
-    ? [h("b", {}, s.root), ` · scanned ${ago(s.scanned)} · ${s.entries.toLocaleString()} entries`, s.unreadable ? ` · ${s.unreadable} unreadable` : ""]
-    : ["Not scanned yet"];
-  const hero = h("section", { class: "hero" },
-    h("p", { class: "eyebrow" }, facts),
-    h("h1", {},
-      s.volume ? `${s.volume.free} free. ` : "Your disk. ",
-      h("em", {}, s.marked.length ? `${s.marked_size} ready to clear.` : s.scanned ? "Nothing waiting." : "Scan to start.")),
-    h("p", { class: "lede" }, s.scanned
-      ? "Add what you want gone to OMG Trash. Nothing moves until you delete it there."
-      : "Press Scan. OMG reads sizes only, never file contents."));
-  if (s.volume) {
-    const cap = Math.max(1, s.volume.capacity);
-    const used = h("span", { class: "used" });
-    const pending = h("span", { class: "pending" });
-    const usedPct = (100 * s.volume.used) / cap;
-    const pendingBytes = s.marked.reduce((t, m) => t + (m.bytes || 0), 0);
-    const pendingPct = pendingBytes ? Math.min(usedPct, Math.max(0.6, (100 * pendingBytes) / cap)) : 0;
-    grow(used, usedPct);
-    pending.style.left = `${usedPct - pendingPct}%`;
-    grow(pending, pendingPct);
-    hero.append(h("div", { class: "disk" },
-      h("div", { class: "disk-bar", title: s.volume.label }, used, pending),
-      h("div", { class: "disk-legend" },
-        h("span", {}, h("i", { class: "key-used" }), `${Math.round(usedPct)}% used`),
-        s.marked.length ? h("span", {}, h("i", { class: "key-pending" }), `${s.marked_size} in OMG Trash`) : null,
-        h("span", {}, s.volume.label))));
-  }
-  out.push(hero);
-  out.push(h("ul", { class: "facts" },
-    fact(s.indexed, "scanned"),
-    fact(s.marked_size, "in OMG Trash", s.marked.length ? "hot" : ""),
-    fact(s.freed, "freed by OMG"),
-    fact(s.trend || "none", "since last scan")));
-  if (s.auto.on) out.push(h("p", { class: "notice" }, `Auto delete is on (${s.auto.period}). ${s.auto.next}`));
-  if (s.findings.length) {
-    out.push(section(
-      head("Findings", ["Worth a look. ", h("em", {}, `${s.findings.length} found.`)], "Listing deletes nothing.",
-        h("a", { href: "#findings", class: "button" }, "All findings")),
-      grid(s.findings.slice(0, 6), findingCard)));
-  }
-  if (s.top.length) {
-    out.push(section(
-      head("Browse", "Largest folders.", null, h("a", { href: "#browse", class: "button" }, "Browse")),
-      rows(s.top.slice(0, 8), (c) => dirRow(c, s.top[0].bytes))));
-  }
+  const used = usedPercent(s);
+  out.push(page(s.scanned ? `scanned ${ago(s.scanned)}` : "Not scanned yet",
+    s.marked.length ? [`${s.marked_size} `, h("em", {}, "ready to clear.")] : s.scanned ? ["Your disk, ", h("em", {}, "explained.")] : ["Scan to ", h("em", {}, "start.")],
+    s.scanned ? "Add what you want gone to OMG Trash. Nothing moves until you delete it there." : "Press Scan. OMG reads sizes only, never file contents."));
+  const shownFindings = s.findings.reduce((t, f) => t + (f.bytes || 0), 0);
+  out.push(h("div", { class: "stats" },
+    stat("Free space", s.volume ? s.volume.free : "unknown", s.volume ? s.volume.label : "volume unknown", s.volume ? [`${Math.round(used)}% used`] : null, 0),
+    stat("OMG Trash", s.marked_size, `${s.marked.length} item(s) waiting`, s.marked.length ? ["ready", "brand"] : null, 1, s.marked.length > 0),
+    stat("Findings", String(s.findings.length), shownFindings ? `about ${bytesText(shownFindings)} listed` : "nothing listed", null, 2),
+    stat("Freed by OMG", s.freed, `${s.indexed} scanned`, s.trend ? [`${s.trend} since last scan`, s.trend.startsWith("−") ? "good" : "warn"] : null, 3)));
+  if (s.auto.on) out.push(h("p", { class: "notice" }, h("b", {}, "Auto delete is on"), ` (${s.auto.period}). ${s.auto.next}`));
+  const row = h("div", { class: "row-2" });
+  if (s.volume) row.append(diskPanel(s, used));
+  if (s.top.length) row.append(columnsPanel(s));
+  if (row.children.length) out.push(row);
+  const lists = h("div", { class: "row-2 even" });
+  lists.append(panel("Findings", { note: s.findings.length ? `${s.findings.length} found` : null, action: s.findings.length ? link("View all", "#findings") : null },
+    s.findings.length ? rows(s.findings.slice(0, 5), findingRow) : empty(s.scanned ? "Nothing found." : "Scan first.")));
   if (s.grew.length) {
-    out.push(section(
-      head("Trend", "Grew since last scan.", null),
-      rows(s.grew, (g) => h("li", { class: "row" }, h("span"),
-        h("div", { class: "name" }, h("strong", {}, g.path), g.new ? h("div", { class: "meta" }, h("span", { class: "tag brand" }, "new")) : null),
-        h("span", { class: "size up" }, g.change), h("span", { class: "size" }, g.size)))));
+    lists.append(panel("Grew since last scan", { action: link("Browse", "#browse") },
+      rows(s.grew.slice(0, 5), (g) => h("li", { class: "row" },
+        h("span", { class: "dot warn" }),
+        h("div", { class: "name" }, h("strong", {}, g.path), h("div", { class: "meta" }, g.new ? h("span", { class: "tag brand" }, "new") : h("span", {}, "grew"))),
+        h("span", { class: "size" }, h("b", { class: "up" }, g.change), h("small", {}, g.size))))));
+  } else {
+    lists.append(panel("OMG Trash", { note: s.marked.length ? s.marked_size : null, action: link("Open", "#trash") },
+      s.marked.length ? rows(s.marked.slice(0, 5), (m) => h("li", { class: "row" },
+        h("span", { class: "dot brand" }),
+        h("div", { class: "name" }, h("strong", {}, m.path), h("div", { class: "meta" }, h("span", {}, `added ${ago(m.added)}`))),
+        h("span", { class: "size" }, m.size))) : empty("Nothing here.", "Add items from Findings or Browse.")));
   }
+  out.push(lists);
   return out;
 }
 
-function fact(value, text, extra) {
-  return h("li", { class: extra || null }, h("strong", {}, value), h("span", {}, text));
+const UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+function bytesText(n) {
+  let i = 0;
+  while (n >= 1024 && i < UNITS.length - 1) { n /= 1024; i++; }
+  return `${n.toFixed(i ? 2 : 0)} ${UNITS[i]}`;
+}
+
+function diskPanel(s, used) {
+  const cap = Math.max(1, s.volume.capacity);
+  const trashBytes = s.marked.reduce((t, m) => t + (m.bytes || 0), 0);
+  const usedCells = Math.round(used);
+  const trashCells = trashBytes ? Math.max(1, Math.round((100 * trashBytes) / cap)) : 0;
+  const cells = h("div", { class: "blocks", role: "img", "aria-label": `${Math.round(used)}% of the disk used` });
+  for (let i = 0; i < 100; i++) {
+    const kind = i < usedCells - trashCells ? "used" : i < usedCells ? "trash" : "free";
+    const cell = h("span", { class: kind });
+    cell.style.setProperty("--d", `${(i % 10) * 18 + Math.floor(i / 10) * 18}ms`);
+    cells.append(cell);
+  }
+  return panel("Disk", { note: "each block is 1%", class: "disk" },
+    cells,
+    h("div", { class: "legend" },
+      h("span", {}, h("i", { class: "used" }), `Used ${Math.round(used)}%`),
+      trashCells ? h("span", {}, h("i", { class: "trash" }), `OMG Trash ${s.marked_size}`) : null,
+      h("span", {}, h("i", { class: "free" }), `Free ${s.volume.free}`)));
+}
+
+function columnsPanel(s) {
+  const top = s.top.slice(0, 10);
+  const max = Math.max(1, top[0].bytes);
+  const chart = h("div", { class: "columns" });
+  top.forEach((c, i) => {
+    const level = Math.max(1, Math.round((14 * c.bytes) / max));
+    const marked = inTrash(c.path);
+    const stack = h("div", { class: "stack" });
+    for (let d = 0; d < 14; d++) {
+      const dot = h("span", { class: d < level ? (marked ? "on trash" : "on") : "" });
+      dot.style.setProperty("--d", `${i * 30 + d * 22}ms`);
+      stack.append(dot);
+    }
+    chart.append(h("button", {
+      type: "button",
+      class: "column",
+      title: `${c.name}: ${c.size}`,
+      onclick: c.dir ? () => openDir(c.p) : null,
+    }, h("span", { class: "column-size" }, c.size), stack, h("span", { class: "column-name" }, c.name)));
+  });
+  return panel("Largest folders", { note: s.indexed + " scanned", action: link("Browse", "#browse"), class: "chart" }, chart);
 }
 
 function stagger(list, items, make) {
@@ -277,10 +337,6 @@ function stagger(list, items, make) {
 
 function rows(items, make) {
   return stagger({ tag: "ul", class: "list" }, items, make);
-}
-
-function grid(items, make) {
-  return stagger({ tag: "ul", class: "grid" }, items, make);
 }
 
 const MARKS = {
@@ -312,8 +368,9 @@ function trashToggle(item) {
 function dirRow(child, max) {
   const mark = MARKS[child.mark];
   const open = child.dir ? () => openDir(child.p) : null;
-  const bar = h("span", { class: "bar", "aria-hidden": "true" });
-  grow(bar, max ? Math.max(0.6, (100 * child.bytes) / max) : 0);
+  const fill = h("span");
+  const bar = h("span", { class: "bar", "aria-hidden": "true" }, fill);
+  grow(fill, max ? Math.max(0.6, (100 * child.bytes) / max) : 0);
   const locked = child.mark === "locked" || child.excluded;
   const tags = [
     child.excluded ? h("span", { class: "tag plain" }, "not scanned") : null,
@@ -321,10 +378,9 @@ function dirRow(child, max) {
   ].filter(Boolean);
   return h("li", { class: open ? "row click" : "row", onclick: open },
     child.dir ? chevron() : h("span"),
-    h("div", { class: "name" }, h("strong", {}, child.name), tags.length ? h("div", { class: "meta" }, tags) : null),
+    h("div", { class: "name" }, h("strong", {}, child.name), h("div", { class: "meta" }, tags, bar)),
     h("span", { class: "size" }, child.size),
-    locked ? h("span") : actions(trashToggle(child)),
-    bar);
+    locked ? h("span") : actions(trashToggle(child)));
 }
 
 function brief(text) {
@@ -364,9 +420,10 @@ function browse() {
   const crumbs = h("nav", { class: "crumbs", "aria-label": "Folder" },
     d.crumbs.map((c, i) => [i ? h("span", { "aria-hidden": "true" }, "/") : null, h("button", { type: "button", onclick: () => openDir(c.p) }, c.name)]));
   return [
-    head(crumbs, here.name, d.total ? `${d.total.size} · ${d.total.files.toLocaleString()} files` : "Not scanned yet",
+    page("Browse", here.name, d.total ? `${d.total.size} in ${d.total.files.toLocaleString()} files` : "Not scanned yet",
       d.p ? button("Up", () => openDir(d.crumbs[d.crumbs.length - 2].p)) : null),
-    d.children.length ? rows(d.children, (c) => dirRow(c, max)) : empty("Empty folder."),
+    panel(crumbs, { note: `${d.children.length} item(s)` },
+      d.children.length ? rows(d.children, (c) => dirRow(c, max)) : empty("Empty folder.")),
   ];
 }
 
@@ -374,14 +431,17 @@ function label(text) {
   return text.replaceAll("_", " ");
 }
 
-function findingCard(f) {
+function findingRow(f) {
   const locked = f.tier === "protected";
-  return h("li", { title: f.detail || null },
-    h("p", { class: locked ? "card-tag protected" : "card-tag" }, locked ? "protected" : label(f.category)),
-    h("h3", {}, f.name),
-    h("p", { class: "path" }, f.path),
-    f.reason && f.reason !== f.name ? h("p", { class: "why" }, f.reason) : null,
-    h("div", { class: "card-foot" }, h("span", { class: "size" }, f.size), locked ? null : trashToggle(f)));
+  return h("li", { class: "row", title: f.detail || null },
+    h("span", { class: locked ? "dot" : "dot good" }),
+    h("div", { class: "name" },
+      h("strong", {}, f.name),
+      h("div", { class: "meta" },
+        h("span", { class: locked ? "tag plain" : "tag brand" }, locked ? "protected" : label(f.category)),
+        h("span", { class: "path" }, f.path))),
+    h("span", { class: "size" }, f.size),
+    locked ? h("span") : actions(trashToggle(f)));
 }
 
 function findings() {
@@ -398,11 +458,11 @@ function findings() {
     onclick: () => { state.filter = value; state.drawn = ""; draw(); },
   }, text, h("small", {}, n));
   return [
-    head("Findings", s.findings.length ? ["Worth a look. ", h("em", {}, `${s.findings.length} found.`)] : "Findings.",
+    page("Findings", s.findings.length ? ["Worth a look. ", h("em", {}, `${s.findings.length} found.`)] : "Findings.",
       "Listing deletes nothing. Add what you want gone to OMG Trash."),
-    categories.length > 1 ? h("div", { class: "filters" },
-      chip("all", "All", s.findings.length), categories.map((c) => chip(c, label(c), counts.get(c)))) : null,
-    shown.length ? grid(shown, findingCard) : empty(s.scanned ? "Nothing found." : "Scan first."),
+    panel(categories.length > 1 ? h("div", { class: "chips" }, chip("all", "All", s.findings.length), categories.map((c) => chip(c, label(c), counts.get(c)))) : "All findings",
+      { class: "filters" },
+      shown.length ? rows(shown, findingRow) : empty(s.scanned ? "Nothing found." : "Scan first.")),
   ];
 }
 
@@ -417,13 +477,13 @@ function confirm(title, text, yes, then) {
 function trash() {
   const s = state.summary;
   const all = s.marked.map((m) => m.id);
-  const out = [head("OMG Trash",
+  const out = [page("OMG Trash",
     s.marked.length ? [`${s.marked_size} `, h("em", {}, "ready to clear.")] : "Empty.",
-    s.marked.length ? `${s.marked.length} item(s). Nothing moves until you delete.` : "Nothing moves until you delete.",
+    "Nothing moves until you delete.",
     s.marked.length ? button("Remove all", () => confirm("Remove everything from OMG Trash?", "Nothing is deleted. The items just leave the list.", "Remove all", () => act("/api/trash/remove", { ids: all }))) : null,
     s.marked.length && canDelete() ? button("Delete all…", () => review({ ids: all }), "danger") : null)];
-  if (!s.marked.length) return [...out, empty("Nothing here.", "Add items from Findings or Browse.")];
-  out.push(rows(s.marked, (m) => {
+  if (!s.marked.length) return [...out, panel("Items", {}, empty("Nothing here.", "Add items from Findings or Browse."))];
+  out.push(panel("Items", { note: `${s.marked.length} item(s)` }, rows(s.marked, (m) => {
     const picked = state.picked.has(m.id);
     const toggle = () => {
       if (state.picked.has(m.id)) state.picked.delete(m.id);
@@ -449,7 +509,7 @@ function trash() {
       actions(
         s.auto.on ? button(m.hold ? "Release" : "Keep", () => act("/api/trash/hold", { id: m.id, keep: !m.hold }), "small ghost") : null,
         button("Remove", () => act("/api/trash/remove", { ids: [m.id] }), "small ghost")));
-  }));
+  })));
   const ids = [...state.picked];
   if (ids.length) {
     out.push(h("div", { class: "selectbar" },
@@ -463,18 +523,18 @@ function trash() {
 
 function deleted() {
   const s = state.summary;
-  const top = head("Deleted", [`${s.freed} `, h("em", {}, "freed.")], `The log keeps ${s.deleted_days} days.`,
+  const top = page("Deleted", [`${s.freed} `, h("em", {}, "freed.")], `The log keeps ${s.deleted_days} days.`,
     s.deleted.length ? button("Clear log", () => confirm("Clear the deleted log?", "This only clears the list.", "Clear log", () => act("/api/deleted/forget", {}))) : null);
-  if (!s.deleted.length) return [top, empty("Nothing deleted yet.")];
-  return [top, rows(s.deleted, (d) => h("li", { class: "row" },
-    h("span"),
+  if (!s.deleted.length) return [top, panel("Log", {}, empty("Nothing deleted yet."))];
+  return [top, panel("Log", { note: `${s.deleted.length} item(s)` }, rows(s.deleted, (d) => h("li", { class: "row" },
+    h("span", { class: d.source === "auto" ? "dot brand" : "dot good" }),
     h("div", { class: "name" },
       h("strong", {}, d.path),
       h("div", { class: "meta" },
         h("span", {}, ago(d.at)),
         d.source === "auto" ? h("span", { class: "tag brand" }, "auto delete") : null)),
     h("span", { class: "size" }, d.size),
-    actions(button("Forget", () => act("/api/deleted/forget", { ids: [d.id] }), "small ghost"))))];
+    actions(button("Forget", () => act("/api/deleted/forget", { ids: [d.id] }), "small ghost")))))];
 }
 
 function dialog(build) {

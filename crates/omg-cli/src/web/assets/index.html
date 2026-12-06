@@ -10,26 +10,31 @@
 <script src="/app.js" defer></script>
 </head>
 <body>
-<div class="frame">
-  <header class="topbar">
-    <a class="brand" href="#overview" aria-label="OMG overview"><pre class="mark" aria-hidden="true">█▀█ █▀▄▀█ █▀▀
+<div class="shell">
+  <aside class="side">
+    <a class="logo" href="#overview" aria-label="OMG overview"><pre class="mark" aria-hidden="true">█▀█ █▀▄▀█ █▀▀
 █▄█ █ ▀ █ █▄█</pre><span class="brand-name">oh my gigabytes</span></a>
-    <div class="topbar-actions">
-      <span class="free" id="free"></span>
-      <button class="button primary" id="scan" type="button">Scan</button>
-      <button class="button icon" id="options" type="button" aria-label="Options" title="Options"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13" cy="8" r="1.3"/></svg></button>
+    <nav class="nav" id="tabs" aria-label="Views">
+      <a href="#overview" data-view="overview"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>Overview</a>
+      <a href="#browse" data-view="browse"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.4 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg>Browse</a>
+      <a href="#findings" data-view="findings"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3"/></svg>Findings<span class="count" id="n-findings"></span></a>
+      <a href="#trash" data-view="trash"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 8.5h6.6l.7-8.5"/></svg>OMG Trash<span class="count" id="n-trash"></span></a>
+      <a href="#deleted" data-view="deleted"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>Deleted</a>
+    </nav>
+    <div class="side-foot">
+      <div class="side-disk" id="side-disk"></div>
+      <button class="nav-button" id="options" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h7M12.5 4.5h1M2.5 11.5h1M6.5 11.5h7"/><circle cx="11" cy="4.5" r="1.5"/><circle cx="5" cy="11.5" r="1.5"/></svg>Options</button>
     </div>
-    <div class="progress" id="progress" hidden><span id="progress-fill"></span></div>
-  </header>
-  <nav class="tabs" id="tabs" aria-label="Views">
-    <a href="#overview" data-view="overview"><span class="num">01</span>Overview</a>
-    <a href="#browse" data-view="browse"><span class="num">02</span>Browse</a>
-    <a href="#findings" data-view="findings"><span class="num">03</span>Findings<span class="count" id="n-findings"></span></a>
-    <a href="#trash" data-view="trash"><span class="num">04</span>OMG Trash<span class="count" id="n-trash"></span></a>
-    <a href="#deleted" data-view="deleted"><span class="num">05</span>Deleted</a>
-  </nav>
-  <div class="scanning" id="scanning" hidden><span class="pulse" aria-hidden="true"></span><span class="grow" id="progress-text"></span><button class="link" id="scan-stop" type="button">Stop</button></div>
-  <main id="main" tabindex="-1"></main>
+  </aside>
+  <div class="body">
+    <header class="topbar">
+      <div class="where" id="where"></div>
+      <button class="button primary" id="scan" type="button">Scan</button>
+      <div class="progress" id="progress" hidden><span id="progress-fill"></span></div>
+    </header>
+    <div class="scanning" id="scanning" hidden><span class="pulse" aria-hidden="true"></span><span class="grow" id="progress-text"></span><button class="link" id="scan-stop" type="button">Stop</button></div>
+    <main id="main" tabindex="-1"></main>
+  </div>
 </div>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <dialog id="dialog"><form method="dialog" id="dialog-body"></form></dialog>
