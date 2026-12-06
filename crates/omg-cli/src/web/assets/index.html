@@ -13,23 +13,25 @@
 <header class="topbar">
   <a class="brand" href="#overview" aria-label="OMG overview"><pre class="mark" aria-hidden="true">█▀█ █▀▄▀█ █▀▀
 █▄█ █ ▀ █ █▄█</pre></a>
-  <div class="gauge" id="gauge" hidden>
-    <div class="gauge-bar"><span id="gauge-fill"></span></div>
-    <span class="gauge-text" id="gauge-text"></span>
-  </div>
+  <nav class="tabs" id="tabs" aria-label="Views">
+    <a href="#overview" data-view="overview">Overview</a>
+    <a href="#browse" data-view="browse">Browse</a>
+    <a href="#findings" data-view="findings">Findings<span class="count" id="n-findings"></span></a>
+    <a href="#trash" data-view="trash">OMG Trash<span class="count" id="n-trash"></span></a>
+    <a href="#deleted" data-view="deleted">Deleted</a>
+    <span class="tab-ink" id="tab-ink" aria-hidden="true"></span>
+  </nav>
   <div class="topbar-actions">
+    <div class="gauge" id="gauge" hidden>
+      <span class="gauge-bar"><span id="gauge-fill"></span></span>
+      <span class="gauge-text" id="gauge-text"></span>
+    </div>
     <button class="button primary" id="scan" type="button">Scan</button>
-    <button class="button" id="options" type="button">Options</button>
+    <button class="button icon" id="options" type="button" aria-label="Options" title="Options"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13" cy="8" r="1.3"/></svg></button>
   </div>
+  <div class="progress" id="progress" hidden><span id="progress-fill"></span></div>
 </header>
-<div class="progress" id="progress" hidden><span id="progress-fill"></span><p id="progress-text"></p><button class="link" id="scan-stop" type="button">Stop</button></div>
-<nav class="tabs" id="tabs" aria-label="Views">
-  <a href="#overview" data-view="overview">Overview</a>
-  <a href="#browse" data-view="browse">Browse</a>
-  <a href="#findings" data-view="findings">Findings <span class="count" id="n-findings"></span></a>
-  <a href="#trash" data-view="trash">OMG Trash <span class="count" id="n-trash"></span></a>
-  <a href="#deleted" data-view="deleted">Deleted</a>
-</nav>
+<div class="scanning" id="scanning" hidden><span class="pulse" aria-hidden="true"></span><span id="progress-text"></span><button class="link" id="scan-stop" type="button">Stop</button></div>
 <main id="main" tabindex="-1"></main>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <dialog id="dialog"><form method="dialog" id="dialog-body"></form></dialog>
