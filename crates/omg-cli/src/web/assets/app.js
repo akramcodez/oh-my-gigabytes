@@ -103,8 +103,8 @@ function gate(text) {
   const main = $("main");
   main.className = "enter";
   main.replaceChildren(
-    h("div", { class: "gate" },
-      h("h1", { class: "title" }, text),
+    h("section", { class: "gate" },
+      h("h1", {}, text),
       h("p", {}, "Run ", h("code", {}, "omg web"), " for a new link.")),
   );
 }
@@ -152,19 +152,10 @@ function route() {
     if (a.dataset.view === state.view) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
-  placeInk();
   if (state.view === "browse" && !state.dir) {
     skeleton();
     openDir("");
   } else draw();
-}
-
-function placeInk() {
-  const ink = $("tab-ink");
-  const tab = document.querySelector("#tabs a[aria-current]");
-  if (!tab) return;
-  ink.style.width = `${tab.offsetWidth - 20}px`;
-  ink.style.transform = `translateX(${tab.offsetLeft + 10}px)`;
 }
 
 function skeleton() {
@@ -176,16 +167,10 @@ function skeleton() {
 function draw() {
   const s = state.summary;
   if (!s) return;
-  const gauge = $("gauge");
-  gauge.hidden = !s.volume;
-  if (s.volume) {
-    $("gauge-fill").style.width = `${Math.min(100, (100 * s.volume.used) / Math.max(1, s.volume.capacity))}%`;
-    $("gauge-text").textContent = `${s.volume.free} free`;
-    gauge.title = s.volume.label;
-  }
+  $("free").textContent = s.volume ? `${s.volume.free} free` : "";
+  $("free").title = s.volume ? s.volume.label : "";
   $("n-findings").textContent = s.findings.length || "";
   $("n-trash").textContent = s.marked.length || "";
-  placeInk();
   const key = state.view === "browse" && state.dir ? `browse:${state.dir.p}` : state.view;
   state.entering = key !== state.drawn;
   state.drawn = key;
@@ -205,66 +190,97 @@ function empty(text, hint) {
   return h("div", { class: "empty" }, h("p", {}, text), hint ? h("small", {}, hint) : null);
 }
 
+function head(kicker, title, lead, ...buttons) {
+  const shown = buttons.flat().filter(Boolean);
+  return h("div", { class: "section-head" },
+    h("div", {},
+      kicker ? h("div", { class: "kicker" }, kicker) : null,
+      h("h2", {}, title),
+      lead ? h("p", { class: "section-lead" }, lead) : null),
+    shown.length ? h("div", { class: "head-actions" }, shown) : null);
+}
+
+function section(...children) {
+  return h("section", { class: "section" }, children);
+}
+
 function overview() {
   const s = state.summary;
   const out = [];
   const facts = s.scanned
     ? [h("b", {}, s.root), ` · scanned ${ago(s.scanned)} · ${s.entries.toLocaleString()} entries`, s.unreadable ? ` · ${s.unreadable} unreadable` : ""]
     : ["Not scanned yet"];
-  out.push(h("p", { class: "eyebrow" }, facts));
-  out.push(h("h1", { class: "title" },
-    s.volume ? `${s.volume.free} free.` : "Your disk.",
-    h("em", {}, s.marked.length ? `${s.marked_size} ready to clear.` : s.scanned ? "Nothing waiting to clear." : "Press Scan to start.")));
+  const hero = h("section", { class: "hero" },
+    h("p", { class: "eyebrow" }, facts),
+    h("h1", {},
+      s.volume ? `${s.volume.free} free. ` : "Your disk. ",
+      h("em", {}, s.marked.length ? `${s.marked_size} ready to clear.` : s.scanned ? "Nothing waiting." : "Scan to start.")),
+    h("p", { class: "lede" }, s.scanned
+      ? "Add what you want gone to OMG Trash. Nothing moves until you delete it there."
+      : "Press Scan. OMG reads sizes only, never file contents."));
   if (s.volume) {
     const cap = Math.max(1, s.volume.capacity);
     const used = h("span", { class: "used" });
     const pending = h("span", { class: "pending" });
     const usedPct = (100 * s.volume.used) / cap;
-    const pendingPct = Math.min(usedPct, (100 * s.marked.reduce((t, m) => t + (m.bytes || 0), 0)) / cap);
+    const pendingBytes = s.marked.reduce((t, m) => t + (m.bytes || 0), 0);
+    const pendingPct = pendingBytes ? Math.min(usedPct, Math.max(0.6, (100 * pendingBytes) / cap)) : 0;
     grow(used, usedPct);
     pending.style.left = `${usedPct - pendingPct}%`;
     grow(pending, pendingPct);
-    out.push(h("div", { class: "disk" },
+    hero.append(h("div", { class: "disk" },
       h("div", { class: "disk-bar", title: s.volume.label }, used, pending),
       h("div", { class: "disk-legend" },
         h("span", {}, h("i", { class: "key-used" }), `${Math.round(usedPct)}% used`),
         s.marked.length ? h("span", {}, h("i", { class: "key-pending" }), `${s.marked_size} in OMG Trash`) : null,
         h("span", {}, s.volume.label))));
   }
-  out.push(h("div", { class: "stats" },
-    stat(s.indexed, "scanned"),
-    stat(s.marked_size, "in OMG Trash", s.marked.length ? "brand" : ""),
-    stat(s.freed, "freed by OMG"),
-    s.trend ? stat(s.trend, "since last scan") : null,
-  ));
+  out.push(hero);
+  out.push(h("ul", { class: "facts" },
+    fact(s.indexed, "scanned"),
+    fact(s.marked_size, "in OMG Trash", s.marked.length ? "hot" : ""),
+    fact(s.freed, "freed by OMG"),
+    fact(s.trend || "none", "since last scan")));
   if (s.auto.on) out.push(h("p", { class: "notice" }, `Auto delete is on (${s.auto.period}). ${s.auto.next}`));
   if (s.findings.length) {
-    out.push(h("h2", {}, "Top findings", h("a", { href: "#findings", class: "link" }, `All ${s.findings.length}`)));
-    out.push(rows(s.findings.slice(0, 5), findingRow));
+    out.push(section(
+      head("Findings", ["Worth a look. ", h("em", {}, `${s.findings.length} found.`)], "Listing deletes nothing.",
+        h("a", { href: "#findings", class: "button" }, "All findings")),
+      grid(s.findings.slice(0, 6), findingCard)));
   }
   if (s.top.length) {
-    out.push(h("h2", {}, "Largest", h("a", { href: "#browse", class: "link" }, "Browse")));
-    out.push(rows(s.top.slice(0, 8), (c, i) => dirRow(c, s.top[0].bytes, i)));
+    out.push(section(
+      head("Browse", "Largest folders.", null, h("a", { href: "#browse", class: "button" }, "Browse")),
+      rows(s.top.slice(0, 8), (c) => dirRow(c, s.top[0].bytes))));
   }
   if (s.grew.length) {
-    out.push(h("h2", {}, "Grew since last scan"));
-    out.push(rows(s.grew, (g) => h("li", { class: "row" }, h("span"),
-      h("div", { class: "name" }, h("strong", {}, g.path), g.new ? h("div", { class: "meta" }, h("span", { class: "tag brand" }, "new")) : null),
-      h("span", { class: "size up" }, g.change), h("span", { class: "size" }, g.size))));
+    out.push(section(
+      head("Trend", "Grew since last scan.", null),
+      rows(s.grew, (g) => h("li", { class: "row" }, h("span"),
+        h("div", { class: "name" }, h("strong", {}, g.path), g.new ? h("div", { class: "meta" }, h("span", { class: "tag brand" }, "new")) : null),
+        h("span", { class: "size up" }, g.change), h("span", { class: "size" }, g.size)))));
   }
   return out;
 }
 
-function stat(value, label, extra) {
-  return h("div", { class: `stat ${extra || ""}`.trim() }, h("b", {}, value), h("span", {}, label));
+function fact(value, text, extra) {
+  return h("li", { class: extra || null }, h("strong", {}, value), h("span", {}, text));
+}
+
+function stagger(list, items, make) {
+  return h(list.tag, { class: list.class }, items.map((item, i) => {
+    const el = make(item, i);
+    el.style.setProperty("--i", Math.min(i, 14));
+    return el;
+  }));
 }
 
 function rows(items, make) {
-  return h("ul", { class: "list" }, items.map((item, i) => {
-    const row = make(item, i);
-    row.style.setProperty("--i", Math.min(i, 14));
-    return row;
-  }));
+  return stagger({ tag: "ul", class: "list" }, items, make);
+}
+
+function grid(items, make) {
+  return stagger({ tag: "ul", class: "grid" }, items, make);
 }
 
 const MARKS = {
@@ -282,6 +298,17 @@ function actions(...buttons) {
   return h("div", { class: "row-actions" }, buttons);
 }
 
+function inTrash(path) {
+  return state.summary.marked.find((m) => m.path === path);
+}
+
+function trashToggle(item) {
+  const marked = inTrash(item.path);
+  return marked
+    ? button("In OMG Trash", () => act("/api/trash/remove", { ids: [marked.id] }), "small ghost picked")
+    : button("Add to Trash", () => act("/api/trash/add", { p: item.p, bytes: item.bytes }), "small");
+}
+
 function dirRow(child, max) {
   const mark = MARKS[child.mark];
   const open = child.dir ? () => openDir(child.p) : null;
@@ -289,17 +316,14 @@ function dirRow(child, max) {
   grow(bar, max ? Math.max(0.6, (100 * child.bytes) / max) : 0);
   const locked = child.mark === "locked" || child.excluded;
   const tags = [
-    child.excluded ? h("span", { class: "tag" }, "not scanned") : null,
+    child.excluded ? h("span", { class: "tag plain" }, "not scanned") : null,
     mark ? h("span", { class: `tag ${mark[0]}`, title: child.why || "" }, mark[1] || brief(child.why)) : null,
   ].filter(Boolean);
-  const added = inTrash(child.path);
   return h("li", { class: open ? "row click" : "row", onclick: open },
     child.dir ? chevron() : h("span"),
     h("div", { class: "name" }, h("strong", {}, child.name), tags.length ? h("div", { class: "meta" }, tags) : null),
     h("span", { class: "size" }, child.size),
-    locked ? h("span") : actions(
-      added ? h("span", { class: "done" }, "in OMG Trash") : button("Add to Trash", () => act("/api/trash/add", { p: child.p, bytes: child.bytes }), "small ghost"),
-      canDelete() ? button("Delete", () => review({ p: child.p, bytes: child.bytes }), "small ghost risk") : null),
+    locked ? h("span") : actions(trashToggle(child)),
     bar);
 }
 
@@ -309,7 +333,7 @@ function brief(text) {
   return cut.length > 40 ? `${cut.slice(0, 39)}…` : cut;
 }
 
-function button(label, onclick, extra) {
+function button(text, onclick, extra) {
   return h("button", {
     type: "button",
     class: `button ${extra || ""}`.trim(),
@@ -318,7 +342,7 @@ function button(label, onclick, extra) {
       event.preventDefault();
       onclick(event);
     },
-  }, label);
+  }, text);
 }
 
 async function openDir(p, quiet) {
@@ -337,43 +361,27 @@ function browse() {
   if (!d) return [empty("Loading.")];
   const max = d.children.reduce((m, c) => Math.max(m, c.bytes), 0);
   const here = d.crumbs[d.crumbs.length - 1];
+  const crumbs = h("nav", { class: "crumbs", "aria-label": "Folder" },
+    d.crumbs.map((c, i) => [i ? h("span", { "aria-hidden": "true" }, "/") : null, h("button", { type: "button", onclick: () => openDir(c.p) }, c.name)]));
   return [
-    h("nav", { class: "crumbs", "aria-label": "Folder" },
-      d.crumbs.map((c, i) => [i ? h("span", { "aria-hidden": "true" }, "/") : null, h("button", { type: "button", onclick: () => openDir(c.p) }, c.name)])),
-    h("div", { class: "head" },
-      h("div", {},
-        h("h1", { class: "title small" }, here.name),
-        h("p", { class: "sub" }, d.total ? `${d.total.size} · ${d.total.files.toLocaleString()} files` : "Not scanned yet")),
-      d.p ? h("div", { class: "actions" }, button("Up", () => openDir(d.crumbs[d.crumbs.length - 2].p))) : null),
+    head(crumbs, here.name, d.total ? `${d.total.size} · ${d.total.files.toLocaleString()} files` : "Not scanned yet",
+      d.p ? button("Up", () => openDir(d.crumbs[d.crumbs.length - 2].p)) : null),
     d.children.length ? rows(d.children, (c) => dirRow(c, max)) : empty("Empty folder."),
   ];
-}
-
-const TIERS = { review: "brand", info: "", protected: "danger" };
-
-function inTrash(path) {
-  return state.summary.marked.some((m) => m.path === path);
 }
 
 function label(text) {
   return text.replaceAll("_", " ");
 }
 
-function findingRow(f) {
-  const added = inTrash(f.path);
+function findingCard(f) {
   const locked = f.tier === "protected";
-  return h("li", { class: "row" },
-    h("span"),
-    h("div", { class: "name", title: f.detail },
-      h("strong", {}, f.name),
-      h("div", { class: "meta" },
-        h("span", { class: `tag ${TIERS[f.tier] || ""}` }, f.tier === "protected" ? "protected" : label(f.category)),
-        f.reason ? h("span", { class: "tag plain" }, f.reason) : null,
-        h("span", { class: "path" }, f.path))),
-    h("span", { class: "size" }, f.size),
-    locked ? h("span") : actions(
-      added ? h("span", { class: "done" }, "in OMG Trash") : button("Add to Trash", () => act("/api/trash/add", { p: f.p, bytes: f.bytes }), "small ghost"),
-      canDelete() ? button("Delete", () => review({ p: f.p, bytes: f.bytes }), "small ghost risk") : null));
+  return h("li", { title: f.detail || null },
+    h("p", { class: locked ? "card-tag protected" : "card-tag" }, locked ? "protected" : label(f.category)),
+    h("h3", {}, f.name),
+    h("p", { class: "path" }, f.path),
+    f.reason && f.reason !== f.name ? h("p", { class: "why" }, f.reason) : null,
+    h("div", { class: "card-foot" }, h("span", { class: "size" }, f.size), locked ? null : trashToggle(f)));
 }
 
 function findings() {
@@ -390,28 +398,31 @@ function findings() {
     onclick: () => { state.filter = value; state.drawn = ""; draw(); },
   }, text, h("small", {}, n));
   return [
-    h("div", { class: "head" }, h("div", {},
-      h("h1", { class: "title small" }, "Findings"),
-      h("p", { class: "sub" }, s.findings.length ? `${s.findings.length} found. Listing deletes nothing.` : "Listing deletes nothing."))),
+    head("Findings", s.findings.length ? ["Worth a look. ", h("em", {}, `${s.findings.length} found.`)] : "Findings.",
+      "Listing deletes nothing. Add what you want gone to OMG Trash."),
     categories.length > 1 ? h("div", { class: "filters" },
       chip("all", "All", s.findings.length), categories.map((c) => chip(c, label(c), counts.get(c)))) : null,
-    shown.length ? rows(shown, findingRow) : empty(s.scanned ? "Nothing found." : "Scan first."),
+    shown.length ? grid(shown, findingCard) : empty(s.scanned ? "Nothing found." : "Scan first."),
   ];
+}
+
+function confirm(title, text, yes, then) {
+  dialog((done) => [
+    h("h3", {}, title),
+    h("p", {}, text),
+    h("div", { class: "buttons" }, button("Cancel", () => done(false), "ghost"), button(yes, () => done(true), "primary")),
+  ]).then((ok) => ok && then());
 }
 
 function trash() {
   const s = state.summary;
-  const out = [h("div", { class: "head" }, h("div", {},
-    h("h1", { class: "title small" }, "OMG Trash"),
-    h("p", { class: "sub" }, s.marked.length ? `${s.marked.length} item(s) · ${s.marked_size}. Nothing moves until you delete.` : "Nothing moves until you delete.")),
-    s.marked.length ? h("div", { class: "actions" }, button(
-      s.marked.every((m) => state.picked.has(m.id)) ? "Select none" : "Select all",
-      () => {
-        if (s.marked.every((m) => state.picked.has(m.id))) state.picked.clear();
-        else for (const m of s.marked) state.picked.add(m.id);
-        draw();
-      })) : null)];
-  if (!s.marked.length) return [...out, empty("Empty.", "Add items from Findings or Browse.")];
+  const all = s.marked.map((m) => m.id);
+  const out = [head("OMG Trash",
+    s.marked.length ? [`${s.marked_size} `, h("em", {}, "ready to clear.")] : "Empty.",
+    s.marked.length ? `${s.marked.length} item(s). Nothing moves until you delete.` : "Nothing moves until you delete.",
+    s.marked.length ? button("Remove all", () => confirm("Remove everything from OMG Trash?", "Nothing is deleted. The items just leave the list.", "Remove all", () => act("/api/trash/remove", { ids: all }))) : null,
+    s.marked.length && canDelete() ? button("Delete all…", () => review({ ids: all }), "danger") : null)];
+  if (!s.marked.length) return [...out, empty("Nothing here.", "Add items from Findings or Browse.")];
   out.push(rows(s.marked, (m) => {
     const picked = state.picked.has(m.id);
     const toggle = () => {
@@ -431,9 +442,9 @@ function trash() {
       h("div", { class: "name" },
         h("strong", {}, m.path),
         h("div", { class: "meta" },
-          m.standing ? h("span", { class: `tag ${m.hold ? "" : "brand"}` }, m.standing) : null,
+          m.standing ? h("span", { class: `tag ${m.hold ? "plain" : "brand"}` }, m.standing) : null,
           m.warning ? h("span", { class: "tag warn", title: m.warning }, brief(m.warning)) : null,
-          h("span", { class: "tag plain" }, `added ${ago(m.added)}${m.source === "auto" ? " by scan" : ""}`))),
+          h("span", {}, `added ${ago(m.added)}${m.source === "auto" ? " by scan" : ""}`))),
       h("span", { class: "size" }, m.size),
       actions(
         s.auto.on ? button(m.hold ? "Release" : "Keep", () => act("/api/trash/hold", { id: m.id, keep: !m.hold }), "small ghost") : null,
@@ -452,16 +463,15 @@ function trash() {
 
 function deleted() {
   const s = state.summary;
-  const head = h("div", { class: "head" },
-    h("div", {}, h("h1", { class: "title small" }, "Deleted"), h("p", { class: "sub" }, `${s.freed} freed by OMG · log kept ${s.deleted_days} days`)),
-    s.deleted.length ? h("div", { class: "actions" }, button("Clear log", () => act("/api/deleted/forget", {}))) : null);
-  if (!s.deleted.length) return [head, empty("Empty.")];
-  return [head, rows(s.deleted, (d) => h("li", { class: "row" },
+  const top = head("Deleted", [`${s.freed} `, h("em", {}, "freed.")], `The log keeps ${s.deleted_days} days.`,
+    s.deleted.length ? button("Clear log", () => confirm("Clear the deleted log?", "This only clears the list.", "Clear log", () => act("/api/deleted/forget", {}))) : null);
+  if (!s.deleted.length) return [top, empty("Nothing deleted yet.")];
+  return [top, rows(s.deleted, (d) => h("li", { class: "row" },
     h("span"),
     h("div", { class: "name" },
       h("strong", {}, d.path),
       h("div", { class: "meta" },
-        h("span", { class: "tag plain" }, ago(d.at)),
+        h("span", {}, ago(d.at)),
         d.source === "auto" ? h("span", { class: "tag brand" }, "auto delete") : null)),
     h("span", { class: "size" }, d.size),
     actions(button("Forget", () => act("/api/deleted/forget", { ids: [d.id] }), "small ghost"))))];
@@ -552,6 +562,8 @@ function applyTheme() {
   else document.documentElement.dataset.theme = value;
 }
 
+const THEMES = ["auto", "light", "dark"];
+const cap = (text) => text[0].toUpperCase() + text.slice(1);
 const PERIODS = [[1, "1 day"], [7, "7 days"], [30, "30 days"], [180, "6 months"]];
 
 function toggle(text, hint, checked) {
@@ -559,7 +571,7 @@ function toggle(text, hint, checked) {
   return [h("label", { class: "field" }, h("span", {}, text, hint ? h("small", {}, hint) : null), input), input];
 }
 
-function segmented(options, value, onpick) {
+function segmented(options, value) {
   const group = h("div", { class: "segmented", role: "group" });
   group.value = String(value);
   for (const [v, text] of options) {
@@ -570,72 +582,66 @@ function segmented(options, value, onpick) {
         event.preventDefault();
         group.value = String(v);
         for (const b of group.children) b.setAttribute("aria-pressed", String(b === event.currentTarget));
-        if (onpick) onpick(group.value);
       },
     }, text));
   }
   return group;
 }
 
-function row(text, control) {
-  return h("div", { class: "field" }, h("span", {}, text), control);
+function field(text, hint, control) {
+  return h("div", { class: "field" }, h("span", {}, text, hint ? h("small", {}, hint) : null), control);
 }
 
 async function options() {
   const s = state.summary;
   if (!s) return;
   const a = s.auto;
-  const [trashField, autoTrash] = toggle("Scans add findings to OMG Trash", null, s.auto_trash);
-  const period = segmented(PERIODS, a.days || 30);
-  const [powerField, plugged] = toggle("Only on power", "Laptops wait for the charger", a.plugged_in_only);
-  const [riskyField, risky] = toggle("Include risky items", "Repositories, app data, toolchains", a.risky);
-  const previous = theme();
-  const look = segmented([["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], previous, (value) => {
-    localStorage.setItem("omg-theme", value);
+  const [trashField, autoTrash] = toggle("Add findings to OMG Trash on scan", null, s.auto_trash);
+  const look = button(cap(theme()), (event) => {
+    const next = THEMES[(THEMES.indexOf(theme()) + 1) % THEMES.length];
+    localStorage.setItem("omg-theme", next);
     applyTheme();
-  });
+    event.currentTarget.textContent = cap(next);
+  }, "small");
   const choice = await dialog((done) => [
     h("h3", {}, "Options"),
-    h("div", { class: "section" }, row("Theme", look), trashField),
-    s.delete_available ? h("div", { class: "section" },
-      h("p", { class: "section-title" }, "Auto delete", h("span", { class: `tag ${a.on ? "brand" : "plain"}` }, a.on ? "on" : "off")),
-      h("p", {}, a.on ? a.next : "Deletes what stayed in OMG Trash for the whole period."),
-      row("Period", period),
-      powerField,
-      a.on ? null : riskyField,
-      h("div", { class: "buttons" }, button(a.on ? "Turn off" : "Turn on…", () => done(a.on ? "off" : "on"), a.on ? "" : "primary"))) : null,
+    h("div", { class: "group" },
+      trashField,
+      field("Theme", null, look),
+      s.delete_available ? field("Auto delete", a.on ? `On, after ${a.period}` : "Off",
+        button(a.on ? "Change…" : "Turn on…", () => done("auto"), "small")) : null),
     h("div", { class: "buttons" },
-      button("Stop omg web", () => done("stop"), "ghost"),
-      s.delete_available ? button("Docker…", () => done("docker"), "ghost") : null,
+      button("Full rescan", () => done("full"), "ghost"),
+      s.delete_available ? button("Clean Docker…", () => done("docker"), "ghost") : null,
       h("span", { class: "spacer" }),
       button("Done", () => done("save"))),
   ]);
-  if (!choice) return;
   if (autoTrash.checked !== s.auto_trash) await act("/api/settings", { auto_trash: autoTrash.checked });
+  if (choice === "auto") await autoDelete();
+  if (choice === "docker") await docker();
+  if (choice === "full") await scan(true);
+}
+
+async function autoDelete() {
+  const a = state.summary.auto;
+  const period = segmented(PERIODS, a.days || 30);
+  const [powerField, plugged] = toggle("Only on power", "Laptops wait for the charger", a.plugged_in_only);
+  const [riskyField, risky] = toggle("Include risky items", "Repositories, app data, toolchains", a.risky);
+  const choice = await dialog((done) => [
+    h("h3", {}, a.on ? "Auto delete is on" : "Turn on auto delete?"),
+    h("p", {}, a.on ? a.next : "Items that stay in OMG Trash for the whole period, unchanged, are deleted permanently without asking."),
+    h("div", { class: "group" }, field("Period", null, period), powerField, a.on ? null : riskyField),
+    h("div", { class: "buttons" },
+      a.on ? button("Turn off", () => done("off"), "ghost") : button("Cancel", () => done(null), "ghost"),
+      h("span", { class: "spacer" }),
+      a.on ? button("Save", () => done("save")) : button("Turn on", () => done("on"), "danger")),
+  ]);
   const days = Number(period.value);
-  if (choice === "save" && a.on && (days !== a.days || plugged.checked !== a.plugged_in_only)) {
+  if (choice === "off") await act("/api/auto/off", {});
+  if (choice === "save" && (days !== a.days || plugged.checked !== a.plugged_in_only)) {
     await act("/api/auto/tune", { days, plugged_in_only: plugged.checked, narrow: false });
   }
-  if (choice === "off") await act("/api/auto/off", {});
-  if (choice === "on") {
-    const name = PERIODS.find(([d]) => d === days)[1];
-    const yes = await dialog((done) => [
-      h("h3", {}, "Turn on auto delete?"),
-      h("p", {}, `Items that stay in OMG Trash for ${name}, unchanged, are deleted permanently without asking.`),
-      risky.checked ? h("p", { class: "warnline" }, "Includes repositories, app data and toolchains.") : null,
-      h("div", { class: "buttons" },
-        button("Cancel", () => done(false), "ghost"),
-        button("Turn on", () => done(true), "danger")),
-    ]);
-    if (yes) await act("/api/auto/on", { days, risky: risky.checked, plugged_in_only: plugged.checked });
-  }
-  if (choice === "docker") await docker();
-  if (choice === "stop") {
-    try {
-      await api("/api/stop", {});
-    } catch {}
-    gate("omg web stopped.");
-  }
+  if (choice === "on") await act("/api/auto/on", { days, risky: risky.checked, plugged_in_only: plugged.checked });
 }
 
 async function docker() {
@@ -663,9 +669,9 @@ async function docker() {
   }
 }
 
-async function scan() {
+async function scan(full) {
   try {
-    await api("/api/scan", { full: false });
+    await api("/api/scan", { full: full === true });
     poll();
   } catch (error) {
     if (!(error instanceof Gone)) toast(error.message, true);
@@ -707,8 +713,6 @@ async function poll() {
 
 applyTheme();
 window.addEventListener("hashchange", route);
-window.addEventListener("resize", placeInk);
-document.fonts?.ready.then(placeInk);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state.token && !state.polling) refresh();
 });
