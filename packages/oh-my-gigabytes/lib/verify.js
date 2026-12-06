@@ -88,8 +88,8 @@ function readRegular(file, maximum) {
   }
 }
 
-// npm applies the installing user's umask, and with 002 (the default for users with their own
-// group on Ubuntu, Debian and Fedora) it leaves the binary group-writable. When the binary is ours,
+// npm applies the installing user's umask, and with 002 (the login default on Ubuntu and
+// derivatives such as Linux Mint) it leaves the binary group-writable. When the binary is ours,
 // removing those bits through the opened file is enough; the digest is still checked afterwards.
 function dropSharedWrite(file) {
   let fd;
