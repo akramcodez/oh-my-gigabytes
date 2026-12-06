@@ -38,6 +38,8 @@ No force flag, user exclusion override, or custom rule may weaken these invarian
 >
 > `every_catalog_category_is_suggested_aged_or_listed_only_on_purpose` (`crates/omg-core/tests/suggestions.rs`) fails when a catalog category is in none or more than one of these sets, so a new category cannot be suggested by accident.
 
+> **Owner decision (2026-12-06): a scan adds everything not refused.** This replaces D17's "listed only" and "once big and unchanged for 30 days" for what a scan adds: `Index::suggest` adds every finding that is not protected to OMG Trash (the in-use rule for project output under 500 MB stays). Adding is not deleting: every item still needs a confirmed plan, and the refused group is unchanged. Auto delete (D16) never takes `LISTED_ONLY_CATEGORIES` or `AGED_LISTED_ONLY` items (`Standing::ByHand`), and takes `AGED_CATEGORIES` and toolchains only with the wider permission.
+
 > **Owner decision (2026-12-03): old videos and application folders.** Within D17:
 >
 > - Screen recordings saved by macOS directly in `~/Library/Group Containers/group.com.apple.screencapture/ScreenRecordings/` are the user's own files, not application state, so `policy::private_library` no longer protects them. Old videos there and in the personal folders are listed (`old_media`) and deletable after a confirmed plan, never added by a scan. Videos inside an active repository stay refused.

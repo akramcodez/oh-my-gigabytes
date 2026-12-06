@@ -127,8 +127,7 @@ pub fn render(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
     }
     if area.width < 50 || area.height < 16 {
         frame.render_widget(
-            Paragraph::new("OMG! Terminal too small: resize to at least 50×16 (q quits).")
-                .wrap(Wrap { trim: true }),
+            Paragraph::new("Terminal too small (min 50×16). q quits.").wrap(Wrap { trim: true }),
             area,
         );
         return;
@@ -207,7 +206,7 @@ fn header(frame: &mut Frame<'_>, area: Rect, state: &AppState, theme: &Theme) {
         }
         Some(status) if status.root.is_none() => {
             lines.push(Line::from(Span::styled(
-                "  Nothing scanned yet. Press r to count your gigabytes.",
+                "  Nothing scanned yet. Press r.",
                 theme.dim(),
             )));
             lines.push(Line::from(""));
@@ -326,7 +325,10 @@ fn tabs(frame: &mut Frame<'_>, area: Rect, state: &AppState, theme: &Theme) {
                 name.push_str(&format!(" ({marked})"));
             }
             if *tab == state.tab {
-                spans.push(Span::styled(format!("● {name}"), theme.selected()));
+                spans.push(Span::styled(
+                    format!("{} {name}", i + 1),
+                    theme.selected().underlined(),
+                ));
             } else {
                 spans.push(Span::styled(format!("{} {name}", i + 1), theme.dim()));
             }
@@ -349,10 +351,7 @@ fn status_line(state: &AppState, theme: &Theme) -> Line<'static> {
         |label: &str, done: u64, total: u64, left: f64, finishing: bool, rate: f64| {
             let mut spans = vec![Span::styled(format!(" {frame} {label} "), theme.accent())];
             let detail = if finishing {
-                format!(
-                    "finishing up: comparing, totalling folders, saving · ~{} left",
-                    duration(left)
-                )
+                format!("finishing · ~{} left", duration(left))
             } else if total > 0 && done > 0 {
                 let pct = (done as f64 / total as f64).min(1.0);
                 for cell in muncher(pct, 12, state.tick) {
@@ -420,10 +419,7 @@ fn status_line(state: &AppState, theme: &Theme) -> Line<'static> {
                 theme.accent(),
             ),
             Span::styled(
-                format!(
-                    "{}s · no scan is running, usually cleaning up old scan data{next}",
-                    since.elapsed().as_secs()
-                ),
+                format!("{}s · cleaning up{next}", since.elapsed().as_secs()),
                 theme.dim(),
             ),
         ]);
@@ -631,13 +627,13 @@ fn overview(state: &AppState, theme: &Theme, width: usize) -> Lines {
     };
     if summary.status.root.is_none() {
         out.push(Line::from(Span::styled(
-            "  No index yet. Press r: scanning only reads metadata and never changes a file.",
+            "  No index yet. Press r to scan.",
             theme.dim(),
         )));
         return out;
     }
     out.push(Line::from(Span::styled(
-        "  Shared clone/snapshot space is unknown; indexed bytes are not space-freed estimates.",
+        "  Shared clone and snapshot space not counted.",
         theme.warn(),
     )));
     out.push(Line::from(Span::styled("  Biggest folders", theme.bold())));
@@ -729,7 +725,7 @@ fn overview(state: &AppState, theme: &Theme, width: usize) -> Lines {
         Span::styled("  OMG Trash  ", theme.bold()),
         Span::styled(
             format!(
-                "{} item(s) · ≈ {} waiting for your decision{freed}",
+                "{} item(s) · ≈ {}{freed}",
                 summary.marked.len(),
                 bytes(marked)
             ),
@@ -923,7 +919,7 @@ fn findings(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lin
         ),
         Span::styled(
             format!(
-                "   tier filter: {} · protected items not counted in the size",
+                "   filter: {} · protected not counted",
                 ["all", "review", "info", "protected"][state.tier]
             ),
             theme.dim(),
@@ -934,10 +930,7 @@ fn findings(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lin
         return out;
     }
     if rows.is_empty() {
-        out.push(Line::from(Span::styled(
-            "  No findings here. OMG reports known developer caches and large files.",
-            theme.dim(),
-        )));
+        out.push(Line::from(Span::styled("  No findings.", theme.dim())));
         return out;
     }
     if state.details
@@ -979,11 +972,34 @@ fn findings(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lin
             ),
         ]));
         out.push(fit(
-            Line::from(Span::styled(format!("      {}", f.reason), theme.dim())),
+            Line::from(Span::styled(
+                format!("      {}", brief(&f.reason)),
+                theme.dim(),
+            )),
             width.saturating_sub(1),
         ));
     }
     out
+}
+
+/// The list shows only the gist of a reason; the details view keeps all of it.
+fn brief(reason: &str) -> String {
+    let first = reason.split(". ").next().unwrap_or(reason);
+    let mut out = String::new();
+    let mut depth = 0usize;
+    for c in first.chars() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    let mut out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    for size in [", 50 MB or larger", ", 1 MB or larger", ", 1 GB or larger"] {
+        out = out.replace(size, "");
+    }
+    out.trim_end_matches(['.', ',', ' ']).replace(" ,", ",")
 }
 
 fn details(f: &Finding, now: i64, theme: &Theme) -> Lines {
@@ -1019,9 +1035,9 @@ fn details(f: &Finding, now: i64, theme: &Theme) -> Lines {
         Line::from(""),
         Line::from(Span::styled(
             if super::delete_available() {
-                "  ⏎ back · space add/remove OMG Trash · d delete… · p dry-run preview"
+                "  ⏎ back · space trash · d delete · p preview"
             } else {
-                "  ⏎ back · space add/remove OMG Trash · p dry-run preview"
+                "  ⏎ back · space trash · p preview"
             },
             theme.dim(),
         )),
@@ -1041,10 +1057,7 @@ fn trash(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lines 
             format!("  {} item(s) · ≈ {}", summary.marked.len(), bytes(total)),
             theme.bold(),
         ),
-        Span::styled(
-            "   saved paths only; nothing has been moved or deleted",
-            theme.dim(),
-        ),
+        Span::styled("   nothing moved yet", theme.dim()),
     ])];
     let auto = summary.auto.settings.as_ref().filter(|a| a.active());
     if let Some(settings) = auto {
@@ -1063,7 +1076,7 @@ fn trash(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lines 
     out.push(Line::from(""));
     if summary.marked.is_empty() {
         out.push(Line::from(Span::styled(
-            "  Empty. In Browse or Findings press space to add something you want gone.",
+            "  Empty. Press space in Browse or Findings.",
             theme.dim(),
         )));
         return out;
@@ -1102,8 +1115,6 @@ fn trash(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lines 
                     tag
                 } else if let Some(warning) = &item.warning {
                     warning_tag(warning).into()
-                } else if item.source == "auto" {
-                    "  · suggested by scan (you did not add this)".into()
                 } else {
                     "".into()
                 },
@@ -1138,7 +1149,8 @@ fn auto_tag(standing: &omg_core::cleanup::auto::Standing, now: i64) -> Cow<'stat
         )
         .into(),
         Standing::Held => "  · kept from auto delete".into(),
-        Standing::NeedsPermission => "  · left for you (needs the wider permission)".into(),
+        Standing::NeedsPermission => "  · left for you".into(),
+        Standing::ByHand => "  · delete by hand".into(),
         Standing::Changed(_) => "  · changed, waits again".into(),
         Standing::Unknown(_) => "  · not fully scanned, waits".into(),
     }
@@ -1159,20 +1171,14 @@ fn deleted(state: &AppState, theme: &Theme, width: usize, height: usize) -> Line
                 theme.bold(),
             ),
             Span::styled(
-                format!(
-                    "   a text record only; lines older than {} days are removed automatically",
-                    omg_core::index::DELETED_LOG_DAYS
-                ),
+                format!("   kept {} days", omg_core::index::DELETED_LOG_DAYS),
                 theme.dim(),
             ),
         ]),
         Line::from(""),
     ];
     if summary.deleted.is_empty() {
-        out.push(Line::from(Span::styled(
-            "  Nothing deleted in the last 20 days.",
-            theme.dim(),
-        )));
+        out.push(Line::from(Span::styled("  Empty.", theme.dim())));
         return out;
     }
     let autos = summary
@@ -1226,7 +1232,7 @@ fn plan_view(plan: &Plan, theme: &Theme) -> Lines {
     let mut out: Lines = vec![
         Line::from(""),
         Line::from(Span::styled(
-            "  Dry-run preview: nothing will change",
+            "  Preview only",
             theme.accent().patch(theme.bold()),
         )),
         Line::from(format!(
@@ -1259,35 +1265,23 @@ fn help(theme: &Theme, wsl: bool) -> Lines {
     let mut out = vec![
         Line::from(""),
         Line::from(Span::styled("  Shortcuts (any key closes)", theme.bold())),
-        row(
-            "m",
-            "options menu for the selected item and the app (also: theme auto, dark or light)",
-        ),
+        row("m", "options and theme"),
         row(
             "1-5  Tab",
             "Overview · Browse · Findings · OMG Trash · Deleted",
         ),
         row("j k ↑ ↓", "move        PgUp/PgDn jump"),
         row("⏎ →  ⌫ ←", "open folder / details  ·  up one folder"),
-        row(
-            "space",
-            "add / remove from OMG Trash (saves the path; nothing changes on disk)",
-        ),
+        row("space", "add to / remove from OMG Trash"),
     ];
     if super::delete_available() {
-        out.push(row(
-            "d",
-            "delete permanently… (always asks; cannot be undone)",
-        ));
-        out.push(row("D", "in OMG Trash: delete everything listed…"));
-        out.push(row(
-            "K",
-            "in OMG Trash: keep an item from auto delete (set auto delete up in the menu, m)",
-        ));
+        out.push(row("d", "delete permanently (asks, no undo)"));
+        out.push(row("D", "delete everything in OMG Trash"));
+        out.push(row("K", "keep from auto delete"));
     }
     out.extend([
-        row("u  U", "remove from OMG Trash  ·  remove everything (asks first)"),
-        row("u  U", "in Deleted: remove a line  ·  clear the log (asks first)"),
+        row("u  U", "remove one  ·  remove all"),
+        row("u  U", "in Deleted: remove line  ·  clear log"),
         row(
             "capability",
             &format!(
@@ -1300,17 +1294,17 @@ fn help(theme: &Theme, wsl: bool) -> Lines {
         row("p i o t", "preview · show in file manager · tier filter"),
         Line::from(""),
         Line::from(Span::styled(
-            "  Protected forever: .git, credentials, databases, disk images, anything outside your home.",
+            "  Never deleted: .git, credentials, databases, disk images, outside home.",
             theme.dim(),
         )),
     ]);
     if wsl {
         out.push(Line::from(Span::styled(
-            "  WSL: deleting here frees space inside Linux; Windows (C:) gets it back only after the WSL virtual disk",
+            "  WSL: Windows gets space back after the disk is compacted:",
             theme.warn(),
         )));
         out.push(Line::from(Span::styled(
-            "  is compacted, e.g. in PowerShell: wsl --manage <distro> --set-sparse true  (or Optimize-VHD).",
+            "  wsl --manage <distro> --set-sparse true",
             theme.warn(),
         )));
     }

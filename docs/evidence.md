@@ -2,6 +2,14 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Every unprotected finding goes to OMG Trash; shorter interface text (2026-12-06)
+
+Owner decision of 2026-12-06 in `docs/safety.md`. `Index::suggest` now skips only protected findings and project output under 500 MB worked on within 7 days; `aged_suggestion`, `AGED_SUGGESTION_DAYS` and `ARCHIVE_EXTENSIONS` are gone. Auto delete gives `Standing::ByHand` to items of `LISTED_ONLY_CATEGORIES` and `AGED_LISTED_ONLY` whatever the permission, so a scan adding them never lets an automatic run delete them.
+
+Interface: OMG Trash rows lost the "suggested by scan" tag and the bracketed explanations ("left for you", "delete by hand"); Findings rows show only the first sentence of a reason without parentheses or the size floor (`brief` in `tui/render.rs`; the details view keeps the whole text); the active tab is shown by its number, underlined, instead of a dot that sat below the line in some fonts; the status line says "item(s) waiting in OMG Trash". Removing a line from the Deleted log (`u`, `U`) or an item from OMG Trash now drops the rows at once instead of after the worker's refreshed summary arrives, which had left them on screen for a moment after the message said they were gone.
+
+Verification on macOS (Apple silicon), default build: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` (also `--no-default-features`), `TMPDIR=$(cd "$TMPDIR" && pwd -P) OMG_REQUIRE_DISK_IMAGES=1 cargo test --workspace --locked` (all pass). Fourteen tests in `tests/cleanup.rs` that expected listed-only kinds to stay out of OMG Trash now expect every unprotected finding (`unprotected` helper); the TUI test for `u`/`U` checks the rows leave the list before the worker replies. Linux and Windows run in CI only.
+
 ## Full feature pass: worktree totals and OMG Trash warning tags (2026-12-03)
 
 Environment: macOS on one Apple silicon Mac, a debug build, a throwaway home folder and a private state directory (fixture: Electron app caches and `IndexedDB`, old and fresh videos, a screen recording, duplicate copies, a stale `.claude/worktrees/agent-a1` with `target`, an electron-builder `release`). Every CLI command (`scan`, `status`, `tree`, `findings --offset`, `trash --add/--remove/--refresh`, `ignores`, `cleanup --dry-run`, `history`, `clean`, `grew`, `unexplained`, `trends`, `doctor`, `catalog status/draft`, `theme`, `schedule status`, `auto-delete status`, `docker`, `prune`) and every interface view (Overview, Browse, Findings with details, OMG Trash, Deleted, options menu, shortcuts) were run through a pseudo-terminal.

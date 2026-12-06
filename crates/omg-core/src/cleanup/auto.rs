@@ -63,6 +63,9 @@ impl Settings {
     }
 }
 
+/// Paths auto delete leaves out without the wider permission, and paths it never takes.
+type Kinds = (Vec<Vec<u8>>, Vec<Vec<u8>>);
+
 /// Where an item in OMG Trash stands for the next automatic run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", content = "detail", rename_all = "snake_case")]
@@ -75,6 +78,9 @@ pub enum Standing {
     Held,
     /// Repositories, application data, toolchains, models, SDKs and old downloads need the wider permission.
     NeedsPermission,
+    /// Large files, media, copies, application data, unknown stores and other personal or risky
+    /// kinds: only a confirmed plan deletes them, never an automatic run.
+    ByHand,
     /// It changed after it was added (newer files or much bigger); it starts waiting again.
     Changed(String),
     /// The last scan cannot tell whether it changed.
@@ -263,8 +269,9 @@ impl Index {
     /// data, which `one_at_a_time` decides: toolchains, downloads, copies, models and developer data.
     /// Every finding counts, ignored ones included: a hidden or low-ranked download is still a
     /// download, and missing one here would let it be deleted without that permission.
-    fn toolchain_paths(&self, home: &Path) -> Result<Vec<Vec<u8>>> {
+    fn toolchain_paths(&self, home: &Path) -> Result<Kinds> {
         let mut out = Vec::new();
+        let mut by_hand = Vec::new();
         let mut offset = 0;
         loop {
             let page = self.findings_in(1000, offset, true, home)?;
@@ -272,16 +279,20 @@ impl Index {
                 break;
             }
             offset += page.len();
-            out.extend(
-                page.into_iter()
-                    .filter(|f| {
-                        f.rule.category == "unused_toolchains"
-                            || super::AGED_CATEGORIES.contains(&f.rule.category.as_str())
-                    })
-                    .map(|f| f.entry.path),
-            );
+            for f in page {
+                let category = f.rule.category.as_str();
+                if super::LISTED_ONLY_CATEGORIES.contains(&category)
+                    || super::AGED_LISTED_ONLY.contains(&f.rule.discovery.as_str())
+                {
+                    by_hand.push(f.entry.path);
+                } else if category == "unused_toolchains"
+                    || super::AGED_CATEGORIES.contains(&category)
+                {
+                    out.push(f.entry.path);
+                }
+            }
         }
-        Ok(out)
+        Ok((out, by_hand))
     }
     fn standing_of(
         &self,
@@ -290,10 +301,13 @@ impl Index {
         at: i64,
         root: &Path,
         home: &Path,
-        toolchains: &[Vec<u8>],
+        (toolchains, by_hand): &Kinds,
     ) -> Result<Standing> {
         if item.hold {
             return Ok(Standing::Held);
+        }
+        if by_hand.contains(&item.path) {
+            return Ok(Standing::ByHand);
         }
         let ready = item.added.saturating_add(settings.period_secs());
         if at < ready {
@@ -335,15 +349,16 @@ impl Index {
         let Ok((_, root, _)) = self.scope() else {
             return Ok(vec![]);
         };
-        let toolchains = if settings.include_risky {
-            vec![]
+        let (toolchains, by_hand) = self.toolchain_paths(home)?;
+        let kinds = if settings.include_risky {
+            (vec![], by_hand)
         } else {
-            self.toolchain_paths(home)?
+            (toolchains, by_hand)
         };
         let at = now();
         let mut out = Vec::new();
         for item in self.marked()? {
-            let standing = self.standing_of(&item, &settings, at, &root, home, &toolchains)?;
+            let standing = self.standing_of(&item, &settings, at, &root, home, &kinds)?;
             out.push((item, standing));
         }
         Ok(out)

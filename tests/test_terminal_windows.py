@@ -195,7 +195,7 @@ class ConPtyDeleteTests(unittest.TestCase):
             try:
                 ui.send("3")
                 self.assertTrue(ui.until("item(s) · ≈"), ui.screen.text())
-                self.assertIn("tier filter: all", ui.screen.text())
+                self.assertIn("filter: all", ui.screen.text())
                 ui.send("2")
                 # Open each folder only once its row is listed, and wait for the path to show it.
                 for folder in ("AppData", "Local", "uv"):
@@ -206,13 +206,13 @@ class ConPtyDeleteTests(unittest.TestCase):
                 ui.send("d")
                 # Nothing is offered as a plain "Yes": the folder cannot go whole.
                 self.assertTrue(ui.until("Cannot delete this whole"), ui.screen.text())
-                self.assertTrue(ui.until("Delete everything except the protected items"), ui.screen.text())
+                self.assertTrue(ui.until("Delete all but protected"), ui.screen.text())
                 self.assertIn("protected item", ui.screen.text())
                 self.assertNotIn("Yes, delete permanently", ui.screen.text())
                 self.assertTrue((cache / "aaa").exists())
                 ui.send("2")
                 # The plan around the protected folder says what stays and asks again.
-                self.assertTrue(ui.until("keeping 1 protected item"), ui.screen.text())
+                self.assertTrue(ui.until("keeps 1 protected item"), ui.screen.text())
                 self.assertTrue(ui.until("Yes, delete permanently"), ui.screen.text())
                 self.assertTrue((cache / "aaa").exists(), "nothing is removed before the second confirmation")
                 ui.send("2")

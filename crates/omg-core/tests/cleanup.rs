@@ -294,7 +294,7 @@ fn caches_may_contain_key_like_files_but_never_sensitive_folders() {
 }
 
 #[test]
-fn scans_suggest_regenerable_caches_but_never_large_files_and_respect_dismissal() {
+fn scans_suggest_caches_and_large_files_and_respect_dismissal() {
     let (home, state) = setup();
     let h = home.path();
     // Only the uv cache matches a cache rule here; the big file is a "review" finding.
@@ -305,15 +305,15 @@ fn scans_suggest_regenerable_caches_but_never_large_files_and_respect_dismissal(
     let mut index = Index::open(state.path()).unwrap();
     scan(&mut index, h);
     let listed = index.suggest(h).unwrap();
-    let marked = index.marked().unwrap();
-    assert_eq!(listed, 1);
-    assert_eq!(marked.len(), 1);
+    let mut marked = index.marked().unwrap();
+    assert_eq!(listed, 2);
+    marked.sort_by(|a, b| a.path.cmp(&b.path));
     assert_eq!(marked[0].path, b".cache/uv");
-    assert_eq!(marked[0].source, "auto");
-    assert!(
-        marked.iter().all(|m| m.path != b"movie.mkv"),
-        "large files are never auto-added"
-    );
+    assert_eq!(marked[1].path, b"movie.mkv");
+    assert!(marked.iter().all(|m| m.source == "auto"));
+    index.unmark(marked[1].id).unwrap();
+    fs::remove_file(h.join("movie.mkv")).unwrap();
+    scan(&mut index, h);
     assert!(
         h.join(".cache/uv/archive/wheel").exists(),
         "suggesting never touches disk"
@@ -1393,6 +1393,25 @@ fn write_bytes(path: &Path, bytes: usize) {
     fs::write(path, vec![7u8; bytes]).unwrap();
 }
 
+/// Every finding that is not protected, which is what a scan adds to OMG Trash.
+fn unprotected(index: &Index, h: &Path) -> Vec<Vec<u8>> {
+    let mut all: Vec<Vec<u8>> = index
+        .findings_in(1000, 0, false, h)
+        .unwrap()
+        .into_iter()
+        .filter(|f| f.effective_tier != "protected")
+        .map(|f| f.entry.path)
+        .collect();
+    all.sort();
+    all
+}
+
+fn sorted_suggested(index: &Index) -> Vec<Vec<u8>> {
+    let mut got = suggested(index);
+    got.sort();
+    got
+}
+
 fn suggested(index: &Index) -> Vec<Vec<u8>> {
     index
         .marked()
@@ -1469,7 +1488,7 @@ fn container_disks_are_shown_never_suggested_and_cannot_be_deleted() {
     let mut index = Index::open(state.path()).unwrap();
     scan(&mut index, h);
     index.suggest(h).unwrap();
-    assert!(suggested(&index).is_empty());
+    assert_eq!(sorted_suggested(&index), unprotected(&index, h));
     let findings = index.findings_in(100, 0, false, h).unwrap();
     let vm: Vec<_> = findings
         .iter()
@@ -1612,7 +1631,10 @@ fn large_tool_caches_and_models_are_found_and_only_caches_are_suggested() {
         "{found:?}"
     );
     index.suggest(h).unwrap();
-    assert_eq!(suggested(&index), vec![b".m2/repository".to_vec()]);
+    assert_eq!(
+        sorted_suggested(&index),
+        vec![b".lmstudio/models".to_vec(), b".m2/repository".to_vec()]
+    );
 }
 
 #[test]
@@ -2090,7 +2112,7 @@ fn write_big(path: &Path, bytes: usize) {
 const OVER_APP_FLOOR: usize = (1 << 30) + (1 << 20);
 
 #[test]
-fn apps_untouched_for_five_months_are_listed_from_1_gib_never_suggested_and_deletable_by_hand() {
+fn apps_untouched_for_five_months_are_listed_from_1_gib_and_deletable_in_a_confirmed_plan() {
     let (home, state) = setup();
     let h = home.path();
     let area = app_area(h);
@@ -2108,11 +2130,8 @@ fn apps_untouched_for_five_months_are_listed_from_1_gib_never_suggested_and_dele
     scan(&mut index, h);
     index.suggest(h).unwrap();
     let old = relative(h, &area.join("OldApp"));
-    assert!(
-        suggested(&index).is_empty(),
-        "application data is never added to OMG Trash by a scan: {:?}",
-        suggested(&index)
-    );
+    assert_eq!(sorted_suggested(&index), unprotected(&index, h));
+    assert!(suggested(&index).contains(&old));
     let listed: Vec<Vec<u8>> = index
         .findings_in(1000, 0, false, h)
         .unwrap()
@@ -2133,6 +2152,9 @@ fn apps_untouched_for_five_months_are_listed_from_1_gib_never_suggested_and_dele
     write_bytes(&h.join("rusty/Cargo.toml"), 10);
     write_bytes(&h.join("rusty/target/debug/app"), 60 << 20);
     scan(&mut index, h);
+    for item in index.marked().unwrap() {
+        index.unmark(item.id).unwrap();
+    }
     index.mark(&old, 1, h).unwrap();
     index.mark(b"rusty/target", 1, h).unwrap();
     let marked = index.marked().unwrap();
@@ -2190,8 +2212,12 @@ fn big_downloads_and_models_unchanged_30_days_are_suggested_but_auto_delete_need
     got.sort();
     assert_eq!(
         got,
-        vec![b".lmstudio/models".to_vec(), b"Downloads/old.pkg".to_vec()],
-        "only big items unchanged for 30 days are added; a small archive and a small model are listed only"
+        vec![
+            b".lmstudio/models".to_vec(),
+            b".ollama/models".to_vec(),
+            b"Downloads/old.pkg".to_vec(),
+            b"Downloads/photos.zip".to_vec(),
+        ]
     );
     let listed: Vec<Vec<u8>> = index
         .findings_in(1000, 0, false, h)
@@ -2317,7 +2343,7 @@ fn a_toolchain_unused_for_five_months_is_suggested_unless_something_used_it() {
     let mut index = Index::open(state.path()).unwrap();
     scan(&mut index, h);
     index.suggest(h).unwrap();
-    assert!(suggested(&index).is_empty());
+    assert_eq!(sorted_suggested(&index), unprotected(&index, h));
 }
 
 #[test]
@@ -2593,12 +2619,7 @@ fn big_old_stores_no_rule_knows_are_shown_but_never_suggested() {
     let mut index = Index::open(state.path()).unwrap();
     scan(&mut index, h);
     index.suggest(h).unwrap();
-    assert!(
-        suggested(&index)
-            .iter()
-            .all(|p| !p.starts_with(b".mystery") && !p.starts_with(b".agent-x")),
-        "unrecognized stores are never added on their own"
-    );
+    assert_eq!(sorted_suggested(&index), unprotected(&index, h));
     let mut found: Vec<Vec<u8>> = index
         .findings_in(1000, 0, false, h)
         .unwrap()
@@ -2782,10 +2803,13 @@ fn older_copies_of_release_folders_are_listed_and_suggested_after_30_days_but_ne
             b"omg-release/0.1.0-beta.2".to_vec(),
         ]
     );
-    // Only the copy unchanged for 30 days goes to OMG Trash; the newest is never a candidate.
+    // The newest is never a candidate.
     assert_eq!(
-        suggested(&index),
-        vec![b"omg-release/0.1.0-beta.1".to_vec()]
+        sorted_suggested(&index),
+        vec![
+            b"omg-release/0.1.0-beta.1".to_vec(),
+            b"omg-release/0.1.0-beta.2".to_vec(),
+        ]
     );
 }
 
@@ -2828,8 +2852,7 @@ fn old_installers_in_downloads_are_listed_and_small_archives_and_disk_images_nev
             b"Downloads/sdk/node-v22.tar.gz".to_vec(),
         ]
     );
-    // A disk image is protected and a 12 MB archive is under the 100 MB archive floor.
-    assert!(suggested(&index).is_empty());
+    assert_eq!(sorted_suggested(&index), unprotected(&index, h));
 }
 
 #[test]
@@ -2918,20 +2941,10 @@ fn more_developer_leftovers_are_suggested_or_listed_by_kind() {
     }
     assert_eq!(listed, want);
     index.suggest(h).unwrap();
-    let mut found = suggested(&index);
-    found.sort();
-    let mut want: Vec<Vec<u8>> = vec![b".yarn/berry/cache".to_vec()];
-    if cfg!(target_os = "macos") {
-        want.splice(
-            0..0,
-            [
-                b"Library/Developer/Xcode/UserData/Previews".to_vec(),
-                b"Library/Developer/Xcode/watchOS DeviceSupport/Watch7,1 10.0".to_vec(),
-            ],
-        );
-    }
-    want.sort();
-    assert_eq!(found, want);
+    let found = sorted_suggested(&index);
+    assert_eq!(found, unprotected(&index, h));
+    assert!(found.contains(&b".yarn/berry/cache".to_vec()));
+    assert!(found.contains(&b".dotnet/sdk/6.0.100".to_vec()));
 }
 
 #[test]
@@ -3091,11 +3104,9 @@ fn emulators_old_environments_and_old_ide_versions_are_listed_but_not_suggested_
             vec![b"Library/Developer/Xcode/Archives".to_vec()]
         );
     }
-    let marked = suggested(&index);
-    assert_eq!(
-        marked, old_ide,
-        "emulators, environments and archives are only listed"
-    );
+    let marked = sorted_suggested(&index);
+    assert_eq!(marked, unprotected(&index, h));
+    assert!(old_ide.iter().all(|p| marked.contains(p)));
 }
 
 #[cfg(target_os = "macos")]
@@ -3129,7 +3140,7 @@ fn data_of_removed_apps_is_listed_and_data_of_installed_ones_is_not() {
         findings_of(&index, h, "app_leftovers"),
         vec![b"Library/Application Support/com.omgvanishedvendor.vanishedtool".to_vec()]
     );
-    assert!(suggested(&index).is_empty());
+    assert_eq!(sorted_suggested(&index), unprotected(&index, h));
 }
 
 #[test]
@@ -3158,7 +3169,7 @@ fn fast_growth_and_unexplained_space_are_reported_from_metadata() {
         findings_of(&index, h, "fast_growing"),
         vec![b"renders/out".to_vec()]
     );
-    assert!(suggested(&index).is_empty());
+    assert_eq!(sorted_suggested(&index), unprotected(&index, h));
     // Explained now, so only the older folder is left unexplained.
     let unexplained = index.unexplained_in(10, h).unwrap();
     let paths: Vec<&[u8]> = unexplained.iter().map(|u| u.path.as_slice()).collect();
@@ -3392,7 +3403,7 @@ fn old_videos_in_personal_folders_are_listed_deletable_and_never_suggested() {
             );
         }
     }
-    assert!(suggested(&index).is_empty());
+    assert_eq!(sorted_suggested(&index), unprotected(&index, h));
     let recording =
         h.join("Library/Group Containers/group.com.apple.screencapture/ScreenRecordings");
     if cfg!(target_os = "macos") {
@@ -3430,7 +3441,7 @@ fn copies_of_a_download_are_listed_keeping_the_one_outside_downloads() {
         findings_of(&index, h, "duplicate_files"),
         vec![b"Downloads/a.mov".to_vec(), b"Downloads/clip.mov".to_vec()]
     );
-    assert!(suggested(&index).is_empty());
+    assert_eq!(sorted_suggested(&index), unprotected(&index, h));
 }
 
 #[test]
@@ -3555,7 +3566,10 @@ fn application_caches_go_to_omg_trash_and_other_app_data_is_listed_with_a_warnin
     );
     let mut trash = suggested(&index);
     trash.sort();
-    assert_eq!(trash, vec![at("Cache"), at("Partitions/main/Code Cache")]);
+    assert_eq!(
+        trash,
+        vec![at("Cache"), at("Partitions/main/Code Cache"), at("backups")]
+    );
     if cfg!(target_os = "macos") {
         let item = index
             .findings_in(1000, 0, false, h)

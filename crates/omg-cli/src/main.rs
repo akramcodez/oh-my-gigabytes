@@ -963,6 +963,9 @@ fn standing_text(standing: &omg_core::cleanup::auto::Standing) -> String {
         Standing::NeedsPermission => {
             "left for you: a whole repository, application data or a toolchain, which needs --include-risky".into()
         }
+        Standing::ByHand => {
+            "left for you: large files, media, copies, app data and unknown stores are never deleted automatically".into()
+        }
         Standing::Changed(why) => format!("changed: {why}; its wait starts again at the next run"),
         Standing::Unknown(why) => format!("unknown: {why}; it waits for a scan that reads it"),
     }
