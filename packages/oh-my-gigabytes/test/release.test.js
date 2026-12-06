@@ -339,6 +339,26 @@ test('unknown manifest fields and oversized metadata are rejected', t => {
   assert.throws(() => verifyArtifact(f.artifact, f.trust, f), /bounded/);
 });
 
+test('a group-writable binary owned by the user is tightened, one owned by another user is refused', { skip: process.platform === 'win32' }, t => {
+  const f = fixture(t);
+  const binary = path.join(f.artifact, 'omg');
+  fs.chmodSync(binary, 0o775);
+  verifyArtifact(f.artifact, f.trust, f);
+  assert.equal(fs.statSync(binary).mode & 0o777, 0o755);
+  fs.chmodSync(binary, 0o777);
+  verifyArtifact(f.artifact, f.trust, f);
+  assert.equal(fs.statSync(binary).mode & 0o777, 0o755);
+  fs.chmodSync(binary, 0o775);
+  fs.writeFileSync(binary, 'changed binary');
+  assert.throws(() => verifyArtifact(f.artifact, f.trust, f), /integrity/);
+  const real = process.getuid;
+  process.getuid = () => real() + 1;
+  t.after(() => { process.getuid = real; });
+  const g = fixture(t);
+  fs.chmodSync(path.join(g.artifact, 'omg'), 0o775);
+  assert.throws(() => verifyArtifact(g.artifact, g.trust, g), /group\/world writable/);
+});
+
 test('symlink artifacts cannot substitute verified paths', { skip: process.platform === 'win32' }, t => {
   const f = fixture(t);
   fs.unlinkSync(path.join(f.artifact, 'omg'));
