@@ -88,6 +88,23 @@ function readRegular(file, maximum) {
   }
 }
 
+// npm applies the installing user's umask, and with 002 (the default for users with their own
+// group on Ubuntu, Debian and Fedora) it leaves the binary group-writable. When the binary is ours,
+// removing those bits through the opened file is enough; the digest is still checked afterwards.
+function dropSharedWrite(file) {
+  let fd;
+  try { fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); }
+  catch { return; }
+  try {
+    const metadata = fs.fstatSync(fd);
+    if (metadata.isFile() && metadata.uid === process.getuid() && (metadata.mode & 0o022)) {
+      fs.fchmodSync(fd, metadata.mode & 0o755);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function verifyArtifact(directory, trust, expected) {
   exactKeys(trust, ['schema', 'keys'], 'trust document');
   if (trust.schema !== 1 || !trust.keys || typeof trust.keys !== 'object' || Array.isArray(trust.keys)) {
@@ -129,6 +146,7 @@ function verifyArtifact(directory, trust, expected) {
     throw new Error('Unsupported advertised capabilities');
   }
   const binary = path.join(directory, file);
+  if (process.platform !== 'win32') dropSharedWrite(binary);
   const { data, metadata } = readRegular(binary, MAX_BINARY);
   if (data.length !== manifest.size || crypto.createHash('sha256').update(data).digest('hex') !== manifest.sha256) {
     throw new Error('Binary integrity verification failed');
