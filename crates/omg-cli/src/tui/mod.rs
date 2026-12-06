@@ -348,6 +348,20 @@ struct App {
 }
 
 impl App {
+    /// Rows leave the list at once; the refreshed summary that follows the worker's reply
+    /// would otherwise keep them on screen after the message says they are gone.
+    fn drop_rows(&mut self, marked: &[i64], deleted: &[i64]) {
+        if let Some(summary) = self.state.summary.as_mut() {
+            summary.marked.retain(|m| !marked.contains(&m.id));
+            summary.deleted.retain(|d| !deleted.contains(&d.id));
+            let rows = match self.state.tab {
+                Tab::Trash => summary.marked.len(),
+                Tab::Deleted => summary.deleted.len(),
+                _ => return,
+            };
+            self.state.cursor = self.state.cursor.min(rows.saturating_sub(1));
+        }
+    }
     fn request(&mut self, request: Request, busy: Option<&str>) {
         if let Some(label) = busy {
             self.state.busy = Some(label.into());
@@ -800,6 +814,7 @@ impl App {
                         .collect()
                 };
                 if !ids.is_empty() {
+                    self.drop_rows(&ids, &[]);
                     self.request(Request::Unmark(ids), None);
                 }
             }
@@ -819,6 +834,7 @@ impl App {
                 self.state.selected.clear();
                 self.state.cursor = 0;
                 if !ids.is_empty() {
+                    self.drop_rows(&ids, &[]);
                     self.request(Request::Unmark(ids), None);
                 }
             }
@@ -830,6 +846,7 @@ impl App {
                     .and_then(|s| s.deleted.get(self.state.cursor))
                     .map(|d| d.id);
                 if let Some(id) = id {
+                    self.drop_rows(&[], &[id]);
                     self.request(Request::ForgetDeleted(Some(vec![id])), None);
                 }
             }
@@ -846,6 +863,9 @@ impl App {
             }
             Action::ClearDeletedNow => {
                 self.state.cursor = 0;
+                if let Some(summary) = self.state.summary.as_mut() {
+                    summary.deleted.clear();
+                }
                 self.request(Request::ForgetDeleted(None), None);
             }
             Action::Preview => {
@@ -1682,9 +1702,7 @@ pub fn run(index: Index) -> Result<()> {
                             theme::count(r.entries),
                             r.errors,
                             suggested
-                                .map(|n| format!(
-                                    " {n} cache folder(s) waiting in OMG Trash (press 4)."
-                                ))
+                                .map(|n| format!(" {n} item(s) waiting in OMG Trash (press 4)."))
                                 .unwrap_or_default(),
                             if r.errors > 0 { crate::gap_hint() } else { "" }
                         ),

@@ -172,14 +172,15 @@ pub const SUGGESTED_CATEGORIES: [&str; 8] = [
     "logs_and_temp",
 ];
 
-/// Categories a scan adds only once big and unchanged for `AGED_SUGGESTION_DAYS`. A model or SDK
-/// can be in use without changing, so auto delete leaves them out without the wider permission.
+/// A model or SDK can be in use without changing, so auto delete leaves these out without the
+/// wider permission.
 pub const AGED_CATEGORIES: [&str; 4] =
     ["old_downloads", "duplicates", "ml_models", "developer_data"];
-pub const AGED_SUGGESTION_DAYS: i64 = 30;
-/// Signed release builds and environments that often cannot be rebuilt exactly: listed only.
+/// Signed release builds and environments that often cannot be rebuilt exactly: auto delete never
+/// takes them.
 pub const AGED_LISTED_ONLY: [&str; 2] = ["xcode_archives", "conda_envs"];
-/// Categories a scan never adds to OMG Trash (owner decision 2026-11-28 in `docs/safety.md`).
+/// Risky or personal categories: a scan adds them to OMG Trash like everything else not protected
+/// (owner decision 2026-12-06), but auto delete never takes them.
 pub const LISTED_ONLY_CATEGORIES: [&str; 10] = [
     "agent_worktrees",
     "app_data",
@@ -192,40 +193,6 @@ pub const LISTED_ONLY_CATEGORIES: [&str; 10] = [
     "unrecognized",
     "unused_apps",
 ];
-const ARCHIVE_EXTENSIONS: [&str; 8] = [
-    ".zip", ".tar", ".tgz", ".tar.gz", ".tar.xz", ".tar.bz2", ".7z", ".rar",
-];
-
-fn aged_suggestion(finding: &crate::catalog::Finding) -> bool {
-    if !AGED_CATEGORIES.contains(&finding.rule.category.as_str())
-        || AGED_LISTED_ONLY.contains(&finding.rule.discovery.as_str())
-    {
-        return false;
-    }
-    let newest = match (&finding.subtree, finding.entry.kind.as_str()) {
-        (Some(t), _) if !t.incomplete && t.newest > 0 => t.newest,
-        (_, "file") => finding.entry.modified_ns.div_euclid(1_000_000_000),
-        _ => return false,
-    };
-    if newest <= 0 || crate::now() - newest < AGED_SUGGESTION_DAYS * 86_400 {
-        return false;
-    }
-    let name = crate::index::split_path(&finding.entry.path)
-        .1
-        .to_ascii_lowercase();
-    let floor: u64 = match finding.rule.category.as_str() {
-        "ml_models" | "developer_data" => 1 << 30,
-        "old_downloads"
-            if ARCHIVE_EXTENSIONS
-                .iter()
-                .any(|e| name.ends_with(e.as_bytes())) =>
-        {
-            100 << 20
-        }
-        _ => 10 << 20,
-    };
-    finding.estimate >= floor
-}
 
 /// Findings chosen by category and age for a scripted cleanup. The fingerprint covers every
 /// finding id (each hashes the entry, its subtree totals, the rule and the catalog), so it only
@@ -1014,8 +981,8 @@ impl Index {
         let mut listed = 0;
         let mut suggested: Vec<Vec<u8>> = Vec::new();
         for finding in self.findings_in(1000, 0, false, home)? {
-            // What its owner can recreate or does not need; never large files. Listing is not
-            // deleting: every item still goes through a confirmed plan.
+            // Everything not protected (owner decision 2026-12-06). Listing is not deleting: every
+            // item still goes through a confirmed plan, and auto delete has its own limits.
             // Output of a project worked on this week is still in use and rebuilding it costs time,
             // but past `ACTIVE_OUTPUT_MIN_BYTES` the space is worth more than the rebuild.
             let in_use = finding.estimate < crate::catalog::ACTIVE_OUTPUT_MIN_BYTES
@@ -1026,10 +993,7 @@ impl Index {
                     .is_some_and(|at| {
                         crate::now() - at < crate::catalog::PROJECT_ACTIVE_DAYS * 86_400
                     });
-            let category = finding.rule.category.as_str();
-            let suggested_kind = !LISTED_ONLY_CATEGORIES.contains(&category)
-                && (SUGGESTED_CATEGORIES.contains(&category) || aged_suggestion(&finding));
-            if !suggested_kind || finding.effective_tier == "protected" || in_use {
+            if finding.effective_tier == "protected" || in_use {
                 continue;
             }
             if self

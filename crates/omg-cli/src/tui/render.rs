@@ -326,7 +326,10 @@ fn tabs(frame: &mut Frame<'_>, area: Rect, state: &AppState, theme: &Theme) {
                 name.push_str(&format!(" ({marked})"));
             }
             if *tab == state.tab {
-                spans.push(Span::styled(format!("● {name}"), theme.selected()));
+                spans.push(Span::styled(
+                    format!("{} {name}", i + 1),
+                    theme.selected().underlined(),
+                ));
             } else {
                 spans.push(Span::styled(format!("{} {name}", i + 1), theme.dim()));
             }
@@ -979,11 +982,34 @@ fn findings(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lin
             ),
         ]));
         out.push(fit(
-            Line::from(Span::styled(format!("      {}", f.reason), theme.dim())),
+            Line::from(Span::styled(
+                format!("      {}", brief(&f.reason)),
+                theme.dim(),
+            )),
             width.saturating_sub(1),
         ));
     }
     out
+}
+
+/// The list shows only the gist of a reason; the details view keeps all of it.
+fn brief(reason: &str) -> String {
+    let first = reason.split(". ").next().unwrap_or(reason);
+    let mut out = String::new();
+    let mut depth = 0usize;
+    for c in first.chars() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    let mut out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    for size in [", 50 MB or larger", ", 1 MB or larger", ", 1 GB or larger"] {
+        out = out.replace(size, "");
+    }
+    out.trim_end_matches(['.', ',', ' ']).replace(" ,", ",")
 }
 
 fn details(f: &Finding, now: i64, theme: &Theme) -> Lines {
@@ -1102,8 +1128,6 @@ fn trash(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lines 
                     tag
                 } else if let Some(warning) = &item.warning {
                     warning_tag(warning).into()
-                } else if item.source == "auto" {
-                    "  · suggested by scan (you did not add this)".into()
                 } else {
                     "".into()
                 },
@@ -1138,7 +1162,8 @@ fn auto_tag(standing: &omg_core::cleanup::auto::Standing, now: i64) -> Cow<'stat
         )
         .into(),
         Standing::Held => "  · kept from auto delete".into(),
-        Standing::NeedsPermission => "  · left for you (needs the wider permission)".into(),
+        Standing::NeedsPermission => "  · left for you".into(),
+        Standing::ByHand => "  · delete by hand".into(),
         Standing::Changed(_) => "  · changed, waits again".into(),
         Standing::Unknown(_) => "  · not fully scanned, waits".into(),
     }

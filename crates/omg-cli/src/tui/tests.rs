@@ -116,10 +116,7 @@ fn small_terminals_drop_the_tagline_and_cut_lines_with_an_ellipsis() {
         let wide = draw(&state, 120, 30);
         assert!(wide.contains("find it · explain it · you decide"), "{wide}");
         assert!(wide.contains("1.23M entries"), "{wide}");
-        assert!(
-            wide.contains("1 Overview") || wide.contains("● Overview"),
-            "{wide}"
-        );
+        assert!(wide.contains("1 Overview"), "{wide}");
     }
 }
 
@@ -580,13 +577,15 @@ fn capital_u_asks_then_clears_the_trash_list_or_the_deleted_log() {
     let choose = event::KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
     let (mut app, rx) = test_app();
     let mut summary = summary_with_marked(b"x");
-    summary.deleted = vec![omg_core::index::DeletedRecord {
-        id: 7,
-        at: 1,
-        source: "files".into(),
-        path: b"/home/u/target".to_vec(),
-        bytes: 1,
-    }];
+    summary.deleted = [7, 8]
+        .map(|id| omg_core::index::DeletedRecord {
+            id,
+            at: 1,
+            source: "files".into(),
+            path: format!("/home/u/target{id}").into_bytes(),
+            bytes: 1,
+        })
+        .to_vec();
     app.state.summary = Some(Box::new(summary));
 
     app.state.tab = Tab::Trash;
@@ -611,6 +610,12 @@ fn capital_u_asks_then_clears_the_trash_list_or_the_deleted_log() {
         rx.try_iter()
             .any(|r| matches!(r, Request::ForgetDeleted(Some(ids)) if ids == vec![7]))
     );
+    let left = |app: &App| app.state.summary.as_ref().unwrap().deleted.len();
+    assert_eq!(
+        left(&app),
+        1,
+        "the line leaves the list before the worker replies"
+    );
     app.handle_key(key('U')).unwrap();
     assert!(
         app.state
@@ -626,6 +631,7 @@ fn capital_u_asks_then_clears_the_trash_list_or_the_deleted_log() {
         rx.try_iter()
             .any(|r| matches!(r, Request::ForgetDeleted(None)))
     );
+    assert_eq!(left(&app), 0);
 }
 
 fn test_app() -> (App, std::sync::mpsc::Receiver<Request>) {
