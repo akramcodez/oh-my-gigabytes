@@ -28,7 +28,7 @@ rustix.workspace = true
 # Windows adapter (src/platform/windows.rs) and Windows removal in src/cleanup.rs: handle-based
 # reads, owner checks and delete-by-handle.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
