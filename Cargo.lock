@@ -759,6 +759,7 @@ dependencies = [
  "clap",
  "crossterm",
  "ctrlc",
+ "getrandom",
  "omg-core",
  "ratatui",
  "rustix",

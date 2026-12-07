@@ -40,6 +40,13 @@ No force flag, user exclusion override, or custom rule may weaken these invarian
 
 > **Owner decision (2026-12-06): a scan adds everything not refused.** This replaces D17's "listed only" and "once big and unchanged for 30 days" for what a scan adds: `Index::suggest` adds every finding that is not protected to OMG Trash (the in-use rule for project output under 500 MB stays). Adding is not deleting: every item still needs a confirmed plan, and the refused group is unchanged. Auto delete (D16) never takes `LISTED_ONLY_CATEGORIES` or `AGED_LISTED_ONLY` items (`Standing::ByHand`), and takes `AGED_CATEGORIES` and toolchains only with the wider permission.
 
+> **Owner decision (2026-12-06): the interface in a browser (`omg web`).** `omg web` serves the same interface as the terminal one to a browser on the same computer. It is another front end, not another deletion path: it deletes only through `prepare_delete`, a confirmation bound to the plan's fingerprint and `delete_permanently`, and Docker only through `docker::Engine::remove`. The limits:
+> - It listens on 127.0.0.1 only and drops connections from any other address.
+> - The link it prints carries a one-time code in the URL fragment, which browsers never send to a server. The page trades it once for a random session token; every API call needs that token, and a used or wrong code gets nothing.
+> - Every request must name this server in `Host` (stops DNS rebinding) and, when it has one, in `Origin`; a change must also carry `Origin`, a JSON content type and no cross-site `Sec-Fetch-Site`, so another site cannot send one.
+> - Delete plans stay on the server. The page sends back only a fingerprint, which works once, and only for a plan this server issued.
+> - Responses forbid framing, caching, referrers and any script or style not served by omg itself. The server logs no paths.
+
 > **Owner decision (2026-12-03): old videos and application folders.** Within D17:
 >
 > - Screen recordings saved by macOS directly in `~/Library/Group Containers/group.com.apple.screencapture/ScreenRecordings/` are the user's own files, not application state, so `policy::private_library` no longer protects them. Old videos there and in the personal folders are listed (`old_media`) and deletable after a confirmed plan, never added by a scan. Videos inside an active repository stay refused.

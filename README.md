@@ -65,6 +65,7 @@ omg tree ~/Library                   # largest folders and files under a path
 omg clean --category logs_and_temp   # preview; add --confirm <fingerprint> to delete
 omg docker clean                     # unused Docker data, removed by Docker itself
 omg doctor                           # health check
+omg web                              # the interface in your browser (127.0.0.1 only)
 ```
 
 `omg --help` lists every command.
