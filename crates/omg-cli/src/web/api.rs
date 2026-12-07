@@ -809,7 +809,10 @@ mod tests {
 
     fn server() -> (Server, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
         let state = std::fs::canonicalize(dir.path()).unwrap().join("state");
+        #[cfg(windows)]
+        let state = dir.path().join("state");
         std::fs::create_dir(&state).unwrap();
         #[cfg(unix)]
         {
