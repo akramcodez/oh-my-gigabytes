@@ -23,6 +23,19 @@ const SCRIPT: &str = include_str!("assets/app.js");
 const STYLE: &str = include_str!("assets/app.css");
 const ICON: &str = include_str!("assets/icon.svg");
 
+const ICON_DARK: &str = "@media (prefers-color-scheme:dark){";
+
+/// The icon with the theme chosen in Options instead of the system's.
+fn icon(dark: bool) -> String {
+    let (head, tail) = ICON.split_once(ICON_DARK).expect("icon has a dark block");
+    let (rules, rest) = tail.split_once("}}").expect("icon dark block closes");
+    if dark {
+        format!("{head}{rules}}}{rest}")
+    } else {
+        format!("{head}{rest}")
+    }
+}
+
 type ScanResult = Result<(ScanReport, Option<usize>)>;
 
 struct ScanJob {
@@ -131,6 +144,8 @@ impl Server {
             ("GET", "/app.js") => Response::new(200, "text/javascript; charset=utf-8", SCRIPT),
             ("GET", "/app.css") => Response::new(200, "text/css; charset=utf-8", STYLE),
             ("GET", "/icon.svg") => Response::new(200, "image/svg+xml", ICON),
+            ("GET", "/icon-light.svg") => Response::new(200, "image/svg+xml", icon(false)),
+            ("GET", "/icon-dark.svg") => Response::new(200, "image/svg+xml", icon(true)),
             (_, path) if path.starts_with("/api/") => self.api(request),
             _ => Response::error(404, "not found"),
         }
@@ -824,6 +839,18 @@ mod tests {
         let index = Index::open(&state).unwrap();
         let server = Server::new(index, 4100, "c".repeat(64), "t".repeat(64)).unwrap();
         (server, dir)
+    }
+
+    #[test]
+    fn the_icon_follows_the_chosen_theme() {
+        let (light, dark) = (icon(false), icon(true));
+        assert!(!light.contains("@media") && !dark.contains("@media"));
+        assert!(!light.contains("#0b0b0e"));
+        assert!(
+            dark.contains("<style>.bg{fill:#f4f2ec}")
+                && dark.contains(".bg{fill:#0b0b0e}")
+                && dark.contains("#e6e5ee}</style>")
+        );
     }
 
     fn get(server: &Server, path: &str, headers: &[(&str, &str)]) -> Response {

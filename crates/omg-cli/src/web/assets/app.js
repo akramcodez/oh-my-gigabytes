@@ -745,6 +745,7 @@ function applyTheme() {
   const value = theme();
   if (value === "auto") document.documentElement.removeAttribute("data-theme");
   else document.documentElement.dataset.theme = value;
+  document.querySelector('link[rel="icon"]').href = value === "auto" ? "/icon.svg" : `/icon-${value}.svg`;
 }
 
 const THEMES = ["auto", "light", "dark"];
