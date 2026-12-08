@@ -21,6 +21,8 @@
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --pad: clamp(16px, 4vw, 48px);
   --frame: 1120px;
+  --page: 1360px;
+  --inset: max(var(--pad), calc((100% - var(--page)) / 2));
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --fast: 160ms;
   --slow: 520ms;
@@ -820,7 +822,7 @@ body:has(.selectbar) .toasts {
   justify-content: space-between;
   gap: 16px;
   height: 60px;
-  padding: 0 var(--pad);
+  padding: 0 var(--inset);
   border-bottom: 1px solid var(--rule);
   background: var(--paper);
 }
@@ -889,7 +891,7 @@ body:has(.selectbar) .toasts {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  padding: 11px var(--pad);
+  padding: 11px var(--inset);
   font-family: var(--mono);
   font-size: 0.76rem;
   color: var(--ink-3);
@@ -958,7 +960,9 @@ main {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  max-width: 1240px;
+  width: 100%;
+  max-width: calc(var(--page) + 2 * var(--pad));
+  margin-inline: auto;
   padding: 32px var(--pad) 72px;
 }
 
@@ -1856,6 +1860,16 @@ main:focus {
   color: var(--ink-3);
   text-transform: uppercase;
   letter-spacing: 0.06em;
+}
+
+@media (min-width: 1680px) {
+  :root { --page: 1500px; }
+  html { font-size: 16px; }
+}
+
+@media (min-width: 2200px) {
+  :root { --page: 1720px; }
+  html { font-size: 17px; }
 }
 
 @media (max-width: 1080px) {
