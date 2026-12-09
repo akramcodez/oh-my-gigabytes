@@ -8,7 +8,7 @@ import { INSTALL } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Guides: free up disk space as a developer",
   description:
-    "Short guides to freeing disk space on a developer machine: Xcode DerivedData, node_modules, Docker, package manager caches and finding what uses your disk.",
+    "Short guides to freeing disk space on a developer machine: Xcode and simulators, node_modules, Docker, package manager caches, IDE caches and finding what uses your disk.",
   alternates: { canonical: "/guides" },
   openGraph: { url: "/guides", title: "OMG guides: free up disk space as a developer" },
 };
