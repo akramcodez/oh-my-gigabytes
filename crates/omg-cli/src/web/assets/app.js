@@ -333,8 +333,8 @@ function overview() {
   const out = [];
   const used = usedPercent(s);
   const v = s.volume;
-  out.push(page(s.scanned ? `scanned ${ago(s.scanned)}` : "Not scanned yet",
-    s.marked.length ? [`${s.marked_size} `, h("em", {}, "ready to clear.")] : s.scanned ? ["Your disk, ", h("em", {}, "explained.")] : ["Scan to ", h("em", {}, "start.")],
+  out.push(page([s.marked.length ? "Ready to clear" : "", s.scanned ? `scanned ${ago(s.scanned)}` : "Not scanned yet"].filter(Boolean).join(" · "),
+    s.marked.length ? s.marked_size : s.scanned ? "Your disk, explained." : "Scan to start.",
     s.scanned ? "Add what you want gone to OMG Trash. Nothing moves until you delete it there." : "Press Scan. OMG reads sizes only, never file contents."));
   const shownFindings = s.findings.reduce((t, f) => t + (f.bytes || 0), 0);
   out.push(diskMap(s));
@@ -583,7 +583,7 @@ function findings() {
     onclick: () => { state.filter = value; state.drawn = ""; draw(); },
   }, text, h("small", {}, n));
   return [
-    page("Findings", s.findings.length ? ["Worth a look. ", h("em", {}, `${s.findings.length} found.`)] : "Findings.",
+    page(s.findings.length ? "Findings · worth a look" : "Findings", s.findings.length ? `${s.findings.length} found.` : "Findings.",
       "Listing deletes nothing. Add what you want gone to OMG Trash."),
     panel(categories.length > 1 ? h("div", { class: "chips" }, chip("all", "All", s.findings.length), categories.map((c) => chip(c, label(c), counts.get(c)))) : "All findings",
       { class: "filters" },
@@ -602,8 +602,8 @@ function confirm(title, text, yes, then) {
 function trash() {
   const s = state.summary;
   const all = s.marked.map((m) => m.id);
-  const out = [page("OMG Trash",
-    s.marked.length ? [`${s.marked_size} `, h("em", {}, "ready to clear.")] : "Empty.",
+  const out = [page(s.marked.length ? "OMG Trash · ready to clear" : "OMG Trash",
+    s.marked.length ? s.marked_size : "Empty.",
     "Nothing moves until you delete.",
     s.marked.length ? button("Remove all", () => confirm("Remove everything from OMG Trash?", "Nothing is deleted. The items just leave the list.", "Remove all", () => act("/api/trash/remove", { ids: all }))) : null,
     s.marked.length && canDelete() ? button("Delete all…", () => review({ ids: all }), "danger") : null)];
@@ -648,7 +648,7 @@ function trash() {
 
 function deleted() {
   const s = state.summary;
-  const top = page("Deleted", [`${s.freed} `, h("em", {}, "freed.")], `The log keeps ${s.deleted_days} days.`,
+  const top = page("Deleted · freed", s.freed, `The log keeps ${s.deleted_days} days.`,
     s.deleted.length ? button("Clear log", () => confirm("Clear the deleted log?", "This only clears the list.", "Clear log", () => act("/api/deleted/forget", {}))) : null);
   if (!s.deleted.length) return [top, panel("Log", {}, empty("Nothing deleted yet."))];
   return [top, panel("Log", { note: `${s.deleted.length} item(s)` }, rows(s.deleted, (d) => h("li", { class: "row" },
@@ -955,7 +955,7 @@ async function poll() {
 }
 
 applyTheme();
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", () => (/^#[0-9a-f]{64}$/.test(location.hash) ? location.reload() : route()));
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state.token && !state.polling) refresh();
 });

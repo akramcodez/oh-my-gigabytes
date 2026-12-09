@@ -1042,9 +1042,6 @@ main:focus {
   overflow-wrap: anywhere;
 }
 
-.page-head h1 em {
-  color: var(--brand);
-}
 
 .lead {
   max-width: 60ch;
@@ -1891,7 +1888,8 @@ main:focus {
   }
 
   .side {
-    position: static;
+    position: sticky;
+    top: 0;
     z-index: 21;
     flex-direction: row;
     flex-wrap: wrap;
@@ -1955,6 +1953,10 @@ main:focus {
 
   .where .wide {
     display: none;
+  }
+
+  .topbar {
+    position: static;
   }
 }
 
