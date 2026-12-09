@@ -1,14 +1,15 @@
-export type Block = { h?: string; p?: string[]; code?: string; list?: string[] };
-export type Guide = { slug: string; title: string; description: string; summary: string; updated: string; blocks: Block[] };
+export type Block = { h?: string; p?: string[]; code?: string; list?: string[]; see?: string[] };
+export type Guide = { slug: string; title: string; description: string; summary: string; updated: string; related: string[]; blocks: Block[] };
 
 export const GUIDES: Guide[] = [
   {
     slug: "find-what-is-using-disk-space",
-    updated: "2026-11-28",
+    updated: "2026-12-09",
     title: "Find what is using your disk space from the terminal",
     description:
       "How to see which folders take the most disk space on macOS and Linux with df and du, and how to get the same answer faster with an explained, keyboard-driven view.",
     summary: "df, du and sort, and why a developer's disk fills up with caches.",
+    related: ["clear-package-manager-caches", "delete-node-modules", "mac-system-data-storage"],
     blocks: [
       {
         p: [
@@ -37,6 +38,7 @@ export const GUIDES: Guide[] = [
           "Docker images and build cache",
           "Simulators, emulators and downloaded ML models",
         ],
+        see: ["clear-package-manager-caches", "delete-node-modules", "remove-old-node-python-rust-versions", "docker-disk-space", "delete-ios-simulators-and-runtimes", "delete-hugging-face-ollama-lm-studio-models"],
       },
       {
         h: "The faster way",
@@ -49,11 +51,12 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "clear-xcode-deriveddata",
-    updated: "2026-11-28",
+    updated: "2026-12-09",
     title: "How to clear Xcode DerivedData and free space on a Mac",
     description:
       "Where Xcode DerivedData, iOS DeviceSupport, Archives and simulators live, how much space they take, which are safe to delete and how to clear them.",
     summary: "DerivedData, DeviceSupport, Archives and simulators: what is safe to remove.",
+    related: ["delete-ios-simulators-and-runtimes", "mac-system-data-storage", "cocoapods-cache-clean"],
     blocks: [
       {
         p: [
@@ -79,6 +82,7 @@ export const GUIDES: Guide[] = [
           "Simulators: xcrun simctl delete unavailable removes simulators for runtimes that are no longer installed.",
         ],
         code: "xcrun simctl delete unavailable",
+        see: ["delete-ios-simulators-and-runtimes"],
       },
       {
         h: "With omg",
@@ -96,6 +100,7 @@ export const GUIDES: Guide[] = [
     description:
       "Find every node_modules folder in your projects, see how much space each takes, delete the ones in projects you no longer work on, and reinstall when you need them.",
     summary: "Find them all, see their size, and remove the ones from old projects.",
+    related: ["npm-cache-location-and-clean", "pnpm-store-location-and-prune", "clear-rust-target-and-cargo-cache"],
     blocks: [
       {
         p: [
@@ -126,11 +131,12 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "docker-disk-space",
-    updated: "2026-11-28",
+    updated: "2026-12-09",
     title: "How to free disk space used by Docker",
     description:
       "See how much space Docker images, containers, volumes and build cache use, and remove the unused parts without losing volumes or running containers.",
     summary: "docker system df, build cache, dangling images, and what not to prune.",
+    related: ["docker-build-cache-clear", "find-what-is-using-disk-space", "mac-system-data-storage"],
     blocks: [
       {
         p: [
@@ -144,6 +150,7 @@ export const GUIDES: Guide[] = [
           "Build cache and dangling images (untagged layers left over from rebuilds) are recreated when needed:",
         ],
         code: "docker builder prune\ndocker image prune",
+        see: ["docker-build-cache-clear"],
       },
       {
         h: "Be careful with",
@@ -164,11 +171,12 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "clear-package-manager-caches",
-    updated: "2026-11-28",
+    updated: "2026-12-09",
     title: "Clear npm, pip, Cargo, Go, Gradle and Homebrew caches",
     description:
       "Where package manager caches live on macOS, Linux and Windows, how big they get, and the command each tool provides to clean its own cache.",
     summary: "The cleanup command for each package manager, and where the caches live.",
+    related: ["npm-cache-location-and-clean", "pip-and-uv-cache-location-and-clean", "homebrew-cache-cleanup"],
     blocks: [
       {
         p: [
@@ -178,18 +186,22 @@ export const GUIDES: Guide[] = [
       {
         h: "JavaScript",
         code: "npm cache clean --force      # ~/.npm/_cacache\npnpm store prune             # removes packages no project uses\nyarn cache clean",
+        see: ["npm-cache-location-and-clean", "yarn-cache-location-and-clean", "pnpm-store-location-and-prune", "bun-and-deno-cache"],
       },
       {
         h: "Python",
         code: "pip cache purge              # macOS ~/Library/Caches/pip, Linux ~/.cache/pip\nuv cache clean",
+        see: ["pip-and-uv-cache-location-and-clean", "conda-environments-and-package-cache"],
       },
       {
         h: "Go and Rust",
         code: "go clean -cache              # build cache\ngo clean -modcache           # downloaded modules\ndu -sh ~/.cargo/registry     # Cargo has no clean command; this folder is re-downloaded when needed",
+        see: ["go-build-and-module-cache-clean", "clear-rust-target-and-cargo-cache"],
       },
       {
         h: "Java and Homebrew",
         code: "du -sh ~/.gradle/caches ~/.m2/repository\nbrew cleanup                 # old versions and downloads",
+        see: ["gradle-cache-location-and-clean", "maven-m2-repository-clean", "homebrew-cache-cleanup"],
       },
       {
         h: "Checking sizes first",
@@ -212,6 +224,7 @@ export const GUIDES: Guide[] = [
     description:
       "Why Rust target folders and ~/.cargo grow so large, how to find them, which are safe to delete, and how to clean them with cargo clean and a few commands.",
     summary: "cargo clean, old target folders, and the registry under ~/.cargo.",
+    related: ["remove-old-node-python-rust-versions", "go-build-and-module-cache-clean", "delete-node-modules"],
     blocks: [
       {
         p: [
@@ -260,6 +273,7 @@ export const GUIDES: Guide[] = [
     description:
       "Where downloaded AI models are stored on macOS, Linux and Windows, how to see how much space each takes, and how to remove the ones you no longer use.",
     summary: "Where local models live, how big they are, and the right way to remove one.",
+    related: ["conda-environments-and-package-cache", "pip-and-uv-cache-location-and-clean", "find-what-is-using-disk-space"],
     blocks: [
       {
         p: [
@@ -309,6 +323,7 @@ export const GUIDES: Guide[] = [
     description:
       "What the System Data category in macOS storage settings includes, how to see what is really in it from the terminal, and which parts are safe to clean up.",
     summary: "Caches, developer tools, VMs and snapshots: what macOS counts as System Data.",
+    related: ["clear-xcode-deriveddata", "delete-ios-simulators-and-runtimes", "homebrew-cache-cleanup"],
     blocks: [
       {
         p: [
@@ -359,6 +374,7 @@ export const GUIDES: Guide[] = [
     description:
       "nvm, pyenv and rustup keep every version you ever installed. How to list them, see how much space they use, and uninstall the old ones safely.",
     summary: "nvm uninstall, pyenv uninstall and rustup toolchain uninstall, and what to keep.",
+    related: ["clear-rust-target-and-cargo-cache", "conda-environments-and-package-cache", "jetbrains-ide-caches-and-old-versions"],
     blocks: [
       {
         p: [
@@ -404,6 +420,7 @@ export const GUIDES: Guide[] = [
     description:
       "Where Android Studio keeps emulators (AVDs) and system images, how much space they take, and how to remove old ones with Device Manager, avdmanager and sdkmanager.",
     summary: "AVDs in ~/.android/avd, system images in the SDK, and how to remove them.",
+    related: ["gradle-cache-location-and-clean", "delete-ios-simulators-and-runtimes", "jetbrains-ide-caches-and-old-versions"],
     blocks: [
       {
         p: [
@@ -448,6 +465,7 @@ export const GUIDES: Guide[] = [
     description:
       "Where npm keeps its cache on macOS, Linux and Windows, how big it gets, whether it is safe to delete, and how to clear it with npm cache clean.",
     summary: "~/.npm/_cacache, the npx cache, and npm cache clean --force.",
+    related: ["yarn-cache-location-and-clean", "pnpm-store-location-and-prune", "delete-node-modules"],
     blocks: [
       {
         p: [
@@ -494,6 +512,7 @@ export const GUIDES: Guide[] = [
     description:
       "Where Yarn Classic and Yarn 2+ keep their package caches on macOS, Linux and Windows, whether they are safe to delete, and how to clear them with yarn cache clean.",
     summary: "yarn cache dir, the Berry global cache, and yarn cache clean.",
+    related: ["npm-cache-location-and-clean", "pnpm-store-location-and-prune", "bun-and-deno-cache"],
     blocks: [
       {
         p: [
@@ -533,6 +552,7 @@ export const GUIDES: Guide[] = [
     description:
       "Where pnpm keeps its content-addressable store on macOS, Linux and Windows, why deleting it frees less than its size suggests, and how to shrink it with pnpm store prune.",
     summary: "pnpm store path, hard links, and pnpm store prune.",
+    related: ["npm-cache-location-and-clean", "yarn-cache-location-and-clean", "delete-node-modules"],
     blocks: [
       {
         p: [
@@ -583,6 +603,7 @@ export const GUIDES: Guide[] = [
     description:
       "What ~/.gradle/caches and ~/.gradle/wrapper/dists hold, how big they get on Android and Java machines, whether they are safe to delete, and how to clear them.",
     summary: "~/.gradle/caches, old wrapper distributions, and stopping the daemon first.",
+    related: ["maven-m2-repository-clean", "delete-android-emulators-and-system-images", "jetbrains-ide-caches-and-old-versions"],
     blocks: [
       {
         p: [
@@ -626,6 +647,7 @@ export const GUIDES: Guide[] = [
     description:
       "Where pip and uv keep downloaded packages and built wheels on macOS, Linux and Windows, whether the caches are safe to delete, and how to clear them with their own commands.",
     summary: "pip cache purge, uv cache clean, and where each cache lives.",
+    related: ["conda-environments-and-package-cache", "clear-package-manager-caches", "delete-hugging-face-ollama-lm-studio-models"],
     blocks: [
       {
         p: [
@@ -673,6 +695,7 @@ export const GUIDES: Guide[] = [
     description:
       "Where Go keeps its build cache and downloaded modules on macOS, Linux and Windows, why rm -rf fails on the module cache, and how to clear both with go clean.",
     summary: "GOCACHE, GOMODCACHE, and go clean -cache and -modcache.",
+    related: ["clear-rust-target-and-cargo-cache", "clear-package-manager-caches", "docker-build-cache-clear"],
     blocks: [
       {
         p: [
@@ -712,6 +735,7 @@ export const GUIDES: Guide[] = [
     description:
       "What ~/.m2/repository holds, why it grows to many gigabytes, when it is safe to delete, and the one kind of file in it you cannot download again.",
     summary: "~/.m2/repository, mvn install artifacts, and what to keep.",
+    related: ["gradle-cache-location-and-clean", "jetbrains-ide-caches-and-old-versions", "clear-package-manager-caches"],
     blocks: [
       {
         p: [
@@ -753,6 +777,7 @@ export const GUIDES: Guide[] = [
     description:
       "Where CocoaPods keeps downloaded pods and cloned spec repositories on a Mac, whether they are safe to delete, and how to clear them with pod cache clean and pod repo remove.",
     summary: "~/Library/Caches/CocoaPods, ~/.cocoapods/repos, and pod cache clean.",
+    related: ["clear-xcode-deriveddata", "delete-ios-simulators-and-runtimes", "homebrew-cache-cleanup"],
     blocks: [
       {
         p: [
@@ -786,6 +811,408 @@ export const GUIDES: Guide[] = [
           "omg finds the CocoaPods cache, spec repositories unchanged for 30 days and large Pods folders next to a Podfile, and shows their sizes so you can decide.",
         ],
         code: "omg",
+      },
+    ],
+  },
+  {
+    slug: "docker-build-cache-clear",
+    updated: "2026-12-09",
+    title: "How to clear the Docker build cache",
+    description:
+      "See how much space the Docker build cache takes, clear it with docker builder prune, keep recent layers with a filter, and why Docker Desktop's disk may not shrink at once.",
+    summary: "docker builder prune, keeping recent layers, and Docker Desktop's disk file.",
+    related: ["docker-disk-space", "find-what-is-using-disk-space", "mac-system-data-storage"],
+    blocks: [
+      {
+        p: [
+          "Every docker build stores the result of each step as a layer in the build cache, so the next build can reuse it. Old layers are kept after the Dockerfile changes, and on a machine that builds often the cache can grow to tens of gigabytes.",
+        ],
+      },
+      {
+        h: "See how big it is",
+        p: ["The Build Cache line shows its total size and how much of it can be reclaimed:"],
+        code: "docker system df\ndocker buildx du             # each cache record with its size",
+      },
+      {
+        h: "Clear it",
+        p: [
+          "Without options, docker builder prune removes only dangling cache, which no image or tag still points to. Add -a to remove all of it. It is safe either way: the next build runs every step again and rebuilds the cache, it just takes longer.",
+        ],
+        code: "docker builder prune          # dangling cache only\ndocker builder prune -a       # all build cache",
+      },
+      {
+        h: "Keep recent layers",
+        p: ["To keep the cache for what you build now and drop the rest, filter by age. 720h is 30 days:"],
+        code: "docker builder prune -a --filter until=720h",
+      },
+      {
+        h: "Other builders",
+        p: [
+          "docker builder prune cleans the default builder. If you created your own with docker buildx create, list them and prune each one by name:",
+        ],
+        code: "docker buildx ls\ndocker buildx prune --builder <name> -a",
+      },
+      {
+        h: "Docker Desktop does not shrink at once",
+        p: [
+          "Docker Desktop on macOS and Windows keeps everything in one virtual disk file. After a prune, docker system df shows the space as free, but the file can stay large for a while. On Windows with WSL 2 it may not shrink at all until the disk is compacted, which Docker Desktop's Troubleshoot page and the WSL documentation describe.",
+        ],
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg docker clean asks your local Docker engine for build cache unused for 30 days and dangling images older than 7 days, shows the exact list with a fingerprint, and lets Docker remove exactly that when you confirm. It never removes volumes or running containers.",
+        ],
+        code: "omg docker clean\nomg docker clean --confirm <fingerprint>",
+      },
+    ],
+  },
+  {
+    slug: "homebrew-cache-cleanup",
+    updated: "2026-12-09",
+    title: "Where is the Homebrew cache, and how do I clean it up?",
+    description:
+      "Where Homebrew keeps downloaded bottles, how brew cleanup removes old versions and downloads, and how to clear the whole cache and unused dependencies.",
+    summary: "brew --cache, brew cleanup --prune=all, and brew autoremove.",
+    related: ["clear-package-manager-caches", "mac-system-data-storage", "remove-old-node-python-rust-versions"],
+    blocks: [
+      {
+        p: [
+          "Homebrew downloads a bottle or source archive for every formula and cask it installs, and keeps old versions of upgraded formulae until they are cleaned up. On a Mac used for a few years this is often several gigabytes.",
+        ],
+      },
+      {
+        h: "Where it is",
+        list: ["macOS: ~/Library/Caches/Homebrew", "Linux: ~/.cache/Homebrew", "HOMEBREW_CACHE moves it anywhere else"],
+        code: "brew --cache\ndu -sh \"$(brew --cache)\"",
+      },
+      {
+        h: "See what cleanup would remove",
+        code: "brew cleanup -n",
+      },
+      {
+        h: "Clean it up",
+        p: [
+          "brew cleanup removes old versions of installed formulae and downloads older than 120 days. Homebrew also runs it on its own every 30 days. --prune=all removes every download, however new, and -s also removes the downloads of versions that are still installed:",
+        ],
+        code: "brew cleanup\nbrew cleanup --prune=all -s",
+      },
+      {
+        h: "Dependencies nothing uses",
+        p: ["Formulae installed only as a dependency of something you have since uninstalled can go too:"],
+        code: "brew autoremove -n             # list them\nbrew autoremove",
+      },
+      {
+        h: "Is it safe?",
+        p: [
+          "Yes. The cache only holds downloads, and installed formulae keep working. The next install or upgrade of a formula downloads it again.",
+        ],
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds the Homebrew cache on macOS and Linux, shows its size next to every other package cache, and adds it to OMG Trash for review.",
+        ],
+        code: "omg clean --category package_caches",
+      },
+    ],
+  },
+  {
+    slug: "playwright-puppeteer-browsers-disk-space",
+    updated: "2026-12-09",
+    title: "Remove old Playwright and Puppeteer browsers",
+    description:
+      "Where Playwright and Puppeteer download Chromium, Firefox and WebKit, why old versions pile up, and how to uninstall them with npx playwright uninstall and @puppeteer/browsers.",
+    summary: "ms-playwright, ~/.cache/puppeteer, and the commands that uninstall them.",
+    related: ["npm-cache-location-and-clean", "delete-node-modules", "bun-and-deno-cache"],
+    blocks: [
+      {
+        p: [
+          "Playwright and Puppeteer download their own browsers, each several hundred megabytes. Every new release of either library brings a new browser build, and projects pinned to different versions keep their own copies, so the folder grows with each upgrade.",
+        ],
+      },
+      {
+        h: "Where Playwright keeps them",
+        list: [
+          "macOS: ~/Library/Caches/ms-playwright",
+          "Linux: ~/.cache/ms-playwright",
+          "Windows: %LOCALAPPDATA%\\ms-playwright",
+          "PLAYWRIGHT_BROWSERS_PATH moves them anywhere else",
+        ],
+        code: "du -sh ~/Library/Caches/ms-playwright/*     # macOS\ndu -sh ~/.cache/ms-playwright/*             # Linux",
+      },
+      {
+        h: "Remove Playwright browsers",
+        p: [
+          "Playwright deletes a browser version itself once no installed Playwright uses it, but only when you next install browsers, and only for copies of Playwright it knows about. To remove them now, run the uninstall command from a project. --all removes the browsers of every Playwright installation:",
+        ],
+        code: "npx playwright uninstall\nnpx playwright uninstall --all",
+      },
+      {
+        h: "Where Puppeteer keeps them",
+        p: [
+          "Puppeteer 19 and later download to ~/.cache/puppeteer on every system, or to PUPPETEER_CACHE_DIR. Each browser version is a folder of its own.",
+        ],
+        code: "du -sh ~/.cache/puppeteer/*/*",
+      },
+      {
+        h: "Remove Puppeteer browsers",
+        p: [
+          "Remove the whole cache with the @puppeteer/browsers tool, or delete the version folders you no longer need. The next npm install of Puppeteer, or npx puppeteer browsers install, downloads the browser it needs again:",
+        ],
+        code: "npx @puppeteer/browsers clear --path ~/.cache/puppeteer",
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds the Playwright and Puppeteer browser folders, including the ones moved with PLAYWRIGHT_BROWSERS_PATH or PUPPETEER_CACHE_DIR when those are set, and adds them to OMG Trash with the other package caches for review.",
+        ],
+        code: "omg clean --category package_caches",
+      },
+    ],
+  },
+  {
+    slug: "jetbrains-ide-caches-and-old-versions",
+    updated: "2026-12-09",
+    title: "Clear JetBrains IDE caches and remove old IDE versions",
+    description:
+      "Where IntelliJ IDEA, PyCharm, WebStorm and other JetBrains IDEs keep caches, indexes and logs, how to invalidate them, and how to remove folders left by old IDE versions.",
+    summary: "Caches and indexes, Invalidate Caches, and folders from old IDE versions.",
+    related: ["gradle-cache-location-and-clean", "maven-m2-repository-clean", "delete-android-emulators-and-system-images"],
+    blocks: [
+      {
+        p: [
+          "Every JetBrains IDE keeps its own caches and indexes per version, in a folder named after the product and version, such as IntelliJIdea2024.3 or PyCharm2025.1. When you upgrade, the folders of the old version stay behind, and indexes for big projects can take gigabytes each.",
+        ],
+      },
+      {
+        h: "Where they are",
+        list: [
+          "macOS: caches in ~/Library/Caches/JetBrains, logs in ~/Library/Logs/JetBrains, settings and plugins in ~/Library/Application Support/JetBrains",
+          "Linux: caches in ~/.cache/JetBrains, settings in ~/.config/JetBrains, plugins in ~/.local/share/JetBrains",
+          "Windows: caches in %LOCALAPPDATA%\\JetBrains, settings in %APPDATA%\\JetBrains",
+        ],
+        code: "du -sh ~/Library/Caches/JetBrains/*     # macOS\ndu -sh ~/.cache/JetBrains/*             # Linux",
+      },
+      {
+        h: "Clear the caches of the IDE you use",
+        p: [
+          "In the IDE, choose File, then Invalidate Caches, and restart. The IDE rebuilds its indexes when it opens each project again, which takes a few minutes for a large one. Use this when the IDE behaves oddly, not as routine cleanup: it frees space only until the indexes are rebuilt.",
+        ],
+      },
+      {
+        h: "Remove folders from old versions",
+        p: [
+          "Recent IDEs offer to remove the folders of versions you no longer run: choose Help, then Delete Leftover IDE Directories. You can also delete an old version's folders yourself, for example ~/Library/Caches/JetBrains/IntelliJIdea2023.2, once you are sure you will not go back to it. Keep the settings folder of the version you use.",
+        ],
+      },
+      {
+        h: "Toolbox App",
+        p: [
+          "If you install IDEs with the Toolbox App, its settings for each tool can keep previous versions for rollback. Turning that off, or removing old versions there, frees the IDE installations themselves.",
+        ],
+      },
+      {
+        h: "With omg",
+        p: [
+          "On macOS and Linux omg lists the JetBrains caches folder as an application cache and adds it to OMG Trash. Folders of an older version of the same IDE are listed once they are unchanged for 30 days and the newest has been in use for a day; the newest version is always kept.",
+        ],
+        code: "omg clean --category app_caches",
+      },
+    ],
+  },
+  {
+    slug: "delete-ios-simulators-and-runtimes",
+    updated: "2026-12-09",
+    title: "Delete old iOS Simulator devices and runtimes",
+    description:
+      "Where iOS Simulator devices, runtimes and caches live on a Mac, how much space they take, and how to remove unavailable devices and old runtimes with xcrun simctl.",
+    summary: "simctl delete unavailable, simctl runtime delete, and the CoreSimulator caches.",
+    related: ["clear-xcode-deriveddata", "mac-system-data-storage", "delete-android-emulators-and-system-images"],
+    blocks: [
+      {
+        p: [
+          "Each Simulator device is a folder with its own copy of the apps and data you installed on it, and each iOS, watchOS, tvOS or visionOS runtime you download takes several gigabytes. Devices for runtimes you have since removed stay on disk until you delete them.",
+        ],
+      },
+      {
+        h: "Where they are",
+        list: [
+          "Devices: ~/Library/Developer/CoreSimulator/Devices",
+          "Caches: ~/Library/Developer/CoreSimulator/Caches",
+          "Runtimes: stored by the system outside your home folder; list them with xcrun simctl runtime list",
+        ],
+        code: "du -sh ~/Library/Developer/CoreSimulator/*\nxcrun simctl list devices\nxcrun simctl runtime list",
+      },
+      {
+        h: "Delete devices you cannot use",
+        p: ["Devices whose runtime is no longer installed cannot run anyway:"],
+        code: "xcrun simctl delete unavailable",
+      },
+      {
+        h: "Delete or empty other devices",
+        p: [
+          "Deleting a device removes the apps, settings and files on it, and they are not recreated. Erasing keeps the device but resets it to a clean state:",
+        ],
+        code: "xcrun simctl delete <device-udid>\nxcrun simctl erase all",
+      },
+      {
+        h: "Remove old runtimes",
+        p: [
+          "With Xcode 15 or later, delete a runtime by the identifier runtime list shows, or remove it in Xcode's Settings under Platforms:",
+        ],
+        code: "xcrun simctl runtime delete <runtime-identifier>",
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg adds the CoreSimulator caches to OMG Trash, because the Simulator rebuilds them. Devices unchanged for 90 days are listed with their size but never suggested, because they hold app data only you can judge.",
+        ],
+        code: "omg findings",
+      },
+    ],
+  },
+  {
+    slug: "conda-environments-and-package-cache",
+    updated: "2026-12-09",
+    title: "Free space used by conda environments and the package cache",
+    description:
+      "How big conda and mamba environments and the pkgs cache get, how to clean the cache with conda clean, and how to list and remove environments you no longer use.",
+    summary: "conda clean --all, the pkgs folder, and removing old environments.",
+    related: ["pip-and-uv-cache-location-and-clean", "remove-old-node-python-rust-versions", "delete-hugging-face-ollama-lm-studio-models"],
+    blocks: [
+      {
+        p: [
+          "conda keeps every package it downloads in a shared pkgs folder and links them into each environment. Data science environments with PyTorch or CUDA libraries are often several gigabytes each, and an old project's environment is easy to forget.",
+        ],
+      },
+      {
+        h: "See what takes the space",
+        p: ["conda info shows where the package cache and the environments are:"],
+        code: "conda info\nconda env list\ndu -sh ~/miniconda3/pkgs ~/miniconda3/envs/*     # use your own install folder",
+      },
+      {
+        h: "Clean the package cache",
+        p: [
+          "conda clean --all removes downloaded archives, the index cache and packages no environment uses. Environments keep working. Run it with --dry-run first to see what it would remove:",
+        ],
+        code: "conda clean --all --dry-run\nconda clean --all",
+      },
+      {
+        h: "Remove an environment",
+        p: [
+          "Removing an environment deletes everything installed in it. Save its package list first if you might want it again:",
+        ],
+        code: "conda env export -n myenv > myenv.yml\nconda env remove -n myenv",
+      },
+      {
+        h: "Recreate it later",
+        code: "conda env create -f myenv.yml",
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg lists conda and mamba environments of 50 MB or more that are unchanged for 90 days, with their size, but never suggests them, because an environment is only as easy to rebuild as the list of packages you kept.",
+        ],
+        code: "omg findings",
+      },
+    ],
+  },
+  {
+    slug: "bun-and-deno-cache",
+    updated: "2026-12-09",
+    title: "Where do Bun and Deno keep their caches, and how do I clear them?",
+    description:
+      "Where Bun's install cache and Deno's module cache live on macOS, Linux and Windows, how to find the folder in use, and the commands that clear each one.",
+    summary: "bun pm cache rm, deno clean, and where each cache lives.",
+    related: ["npm-cache-location-and-clean", "pnpm-store-location-and-prune", "playwright-puppeteer-browsers-disk-space"],
+    blocks: [
+      {
+        p: [
+          "Bun and Deno both keep a global cache of every package and module they download, so projects install quickly. Neither removes old versions on its own.",
+        ],
+      },
+      {
+        h: "Bun",
+        list: [
+          "Default: ~/.bun/install/cache on every system",
+          "BUN_INSTALL_CACHE_DIR, or the install.cache setting in bunfig.toml, moves it",
+        ],
+        p: ["bun pm cache prints the folder in use, and bun pm cache rm clears it:"],
+        code: "bun pm cache\nbun pm cache rm",
+      },
+      {
+        h: "Deno",
+        list: [
+          "macOS: ~/Library/Caches/deno",
+          "Linux: ~/.cache/deno",
+          "Windows: %LOCALAPPDATA%\\deno",
+          "DENO_DIR moves it anywhere else",
+        ],
+        p: ["deno info prints the folders in use. Deno 2 and later clear the whole cache with deno clean:"],
+        code: "deno info\ndeno clean",
+      },
+      {
+        h: "Is it safe?",
+        p: [
+          "Yes. Both caches only hold downloaded copies. The next install, or the next run of a script with remote imports, downloads what it needs again. Offline work fails until it has.",
+        ],
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds both caches, including folders moved with BUN_INSTALL_CACHE_DIR or DENO_DIR, and adds them to OMG Trash with the other package caches for review.",
+        ],
+        code: "omg clean --category package_caches",
+      },
+    ],
+  },
+  {
+    slug: "windows-temp-and-crash-dumps",
+    updated: "2026-12-09",
+    title: "Clear the Windows Temp folder and crash dumps",
+    description:
+      "Where Windows and apps leave temporary files and crash dumps, how big they get, and how to clear old ones with Storage Sense, Disk Cleanup or PowerShell.",
+    summary: "%TEMP%, CrashDumps, Storage Sense, and a PowerShell one-liner.",
+    related: ["find-what-is-using-disk-space", "clear-package-manager-caches", "npm-cache-location-and-clean"],
+    blocks: [
+      {
+        p: [
+          "Installers, build tools and apps write temporary files to your Temp folder and often leave them there. Apps that crash leave memory dumps that can be hundreds of megabytes each. Neither folder is emptied on its own unless Storage Sense is on.",
+        ],
+      },
+      {
+        h: "Where they are",
+        list: [
+          "Your temporary files: %LOCALAPPDATA%\\Temp, which is what %TEMP% points to",
+          "Crash dumps of apps: %LOCALAPPDATA%\\CrashDumps",
+          "System temporary files: C:\\Windows\\Temp, which needs an administrator",
+        ],
+      },
+      {
+        h: "See how big they are",
+        p: ["In PowerShell:"],
+        code: "foreach ($d in \"$env:TEMP\", \"$env:LOCALAPPDATA\\CrashDumps\") {\n  $s = (Get-ChildItem $d -Recurse -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum\n  \"{0}  {1:N1} GB\" -f $d, ($s / 1GB)\n}",
+      },
+      {
+        h: "Clear them with Windows",
+        p: [
+          "Storage Sense (Settings, System, Storage) deletes temporary files apps are not using, and can run on a schedule. Disk Cleanup (cleanmgr) does the same once, and its Clean up system files button covers C:\\Windows\\Temp too.",
+        ],
+      },
+      {
+        h: "Clear old files with PowerShell",
+        p: [
+          "Files a running program still uses cannot be deleted, so the command skips them quietly. Deleting only what is older than 7 days leaves the files of programs that are running now alone:",
+        ],
+        code: "Get-ChildItem $env:TEMP -Force |\n  Where-Object LastWriteTime -lt (Get-Date).AddDays(-7) |\n  Remove-Item -Recurse -Force -ErrorAction SilentlyContinue",
+      },
+      {
+        h: "With omg",
+        p: [
+          "On Windows omg lists items in Temp and CrashDumps of 1 MB or more, unchanged for 7 days, and adds them to OMG Trash for review. Nothing is deleted until you confirm.",
+        ],
+        code: "omg clean --category logs_and_temp",
       },
     ],
   },

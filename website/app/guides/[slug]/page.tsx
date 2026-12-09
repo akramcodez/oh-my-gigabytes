@@ -27,7 +27,13 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
   const { slug } = await params;
   const guide = GUIDES.find((g) => g.slug === slug);
   if (!guide) notFound();
-  const others = GUIDES.filter((g) => g.slug !== guide.slug);
+  const byslug = (s: string) => {
+    const g = GUIDES.find((x) => x.slug === s);
+    if (!g) throw new Error(`guide ${guide.slug} links to unknown guide ${s}`);
+    return g;
+  };
+  const related = guide.related.map(byslug);
+  const others = GUIDES.filter((g) => g !== guide && !related.includes(g));
   const index = GUIDES.indexOf(guide) + 1;
   const intro = guide.blocks[0].h ? undefined : guide.blocks[0];
   const blocks = intro ? guide.blocks.slice(1) : guide.blocks;
@@ -91,6 +97,15 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
                 </ul>
               )}
               {b.code && <Shell>{b.code}</Shell>}
+              {b.see && (
+                <ul className="rules">
+                  {b.see.map(byslug).map((g) => (
+                    <li key={g.slug}>
+                      Full guide: <Link href={`/guides/${g.slug}`}>{g.title}</Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </>
           );
           return (
@@ -104,6 +119,18 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
             </section>
           );
         })}
+
+        <section className="docs-section" aria-labelledby="related">
+          <h2 id="related">Related guides</h2>
+          <ul className="doc-links">
+            {related.map((g) => (
+              <li key={g.slug}>
+                <Link href={`/guides/${g.slug}`}>{g.title}</Link>
+                <span>{g.summary}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         <section className="docs-section" aria-labelledby="more">
           <h2 id="more">More guides</h2>
