@@ -441,4 +441,352 @@ export const GUIDES: Guide[] = [
       },
     ],
   },
+  {
+    slug: "npm-cache-location-and-clean",
+    updated: "2026-12-09",
+    title: "Where is the npm cache, and is it safe to delete?",
+    description:
+      "Where npm keeps its cache on macOS, Linux and Windows, how big it gets, whether it is safe to delete, and how to clear it with npm cache clean.",
+    summary: "~/.npm/_cacache, the npx cache, and npm cache clean --force.",
+    blocks: [
+      {
+        p: [
+          "npm keeps a copy of every package it downloads so the next install can skip the network. It never removes old versions on its own, so after a few years of projects the cache can reach several gigabytes.",
+        ],
+      },
+      {
+        h: "Where it is",
+        list: [
+          "macOS and Linux: ~/.npm/_cacache",
+          "Windows: %LOCALAPPDATA%\\npm-cache\\_cacache",
+          "Packages npx installed for one-off commands: _npx next to _cacache",
+        ],
+        p: ["The default depends on the system, and npm config get cache shows the one in use, including a custom folder set in .npmrc."],
+        code: "npm config get cache\ndu -sh \"$(npm config get cache)\"",
+      },
+      {
+        h: "Is it safe to delete?",
+        p: [
+          "Yes. It only holds downloaded copies, and npm fetches packages again when an install needs them. Your projects keep working because each one has its own node_modules. The cost is slower installs afterwards, and offline installs fail until the packages are downloaded again.",
+        ],
+        code: "npm cache clean --force\nnpm cache verify             # checks the cache and removes broken entries",
+      },
+      {
+        h: "The npx cache",
+        p: [
+          "Every package you ran once with npx stays in _npx. It is safe to delete for the same reason; npx downloads the package again the next time you run it.",
+        ],
+        code: "du -sh ~/.npm/_npx\nrm -rf ~/.npm/_npx",
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds the npm cache on every platform, shows its size, and adds it to OMG Trash for review. npx packages unused for 30 days are listed separately. Nothing is deleted until you confirm.",
+        ],
+        code: "omg clean --category package_caches",
+      },
+    ],
+  },
+  {
+    slug: "yarn-cache-location-and-clean",
+    updated: "2026-12-09",
+    title: "Where is the Yarn cache, and how do I clear it?",
+    description:
+      "Where Yarn Classic and Yarn 2+ keep their package caches on macOS, Linux and Windows, whether they are safe to delete, and how to clear them with yarn cache clean.",
+    summary: "yarn cache dir, the Berry global cache, and yarn cache clean.",
+    blocks: [
+      {
+        p: [
+          "Yarn keeps a compressed copy of every package it downloads. Yarn 1 (Classic) and Yarn 2 and later (Berry) store them in different places, and many machines have both.",
+        ],
+      },
+      {
+        h: "Where it is",
+        list: [
+          "Yarn 1 on Linux: ~/.cache/yarn",
+          "Yarn 1 on Windows: %LOCALAPPDATA%\\Yarn\\Cache",
+          "Yarn 1 on macOS: ask Yarn, since the location depends on the version (usually under ~/Library/Caches/Yarn)",
+          "Yarn 2 and later: ~/.yarn/berry/cache, shared by all projects, unless a project sets enableGlobalCache: false and keeps its own .yarn/cache",
+        ],
+        code: "yarn cache dir                # Yarn 1\ndu -sh ~/.yarn/berry/cache    # Yarn 2 and later",
+      },
+      {
+        h: "Is it safe to delete?",
+        p: [
+          "Yes. The next yarn install downloads what it needs again. The one exception is a project that commits .yarn/cache to Git for zero-installs: that folder belongs to the project, so leave it alone.",
+        ],
+        code: "yarn cache clean               # Yarn 1\nyarn cache clean --mirror      # Yarn 2 and later: also the global cache",
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds the Yarn 1 cache on Linux and Windows and the Yarn 2 global cache everywhere, shows their sizes and adds them to OMG Trash for review.",
+        ],
+        code: "omg",
+      },
+    ],
+  },
+  {
+    slug: "pnpm-store-location-and-prune",
+    updated: "2026-12-09",
+    title: "Where is the pnpm store, and how do I shrink it?",
+    description:
+      "Where pnpm keeps its content-addressable store on macOS, Linux and Windows, why deleting it frees less than its size suggests, and how to shrink it with pnpm store prune.",
+    summary: "pnpm store path, hard links, and pnpm store prune.",
+    blocks: [
+      {
+        p: [
+          "pnpm keeps one copy of every package version in a single store and hard-links it into each project's node_modules. That is why pnpm projects use less space, and also why the store looks bigger than the space it really takes.",
+        ],
+      },
+      {
+        h: "Where it is",
+        list: [
+          "macOS: ~/Library/pnpm/store",
+          "Linux: ~/.local/share/pnpm/store",
+          "Windows: %LOCALAPPDATA%\\pnpm\\store",
+          "PNPM_HOME or XDG_DATA_HOME move it",
+        ],
+        code: "pnpm store path\ndu -sh \"$(pnpm store path)\"",
+      },
+      {
+        h: "Why deleting it frees less",
+        p: [
+          "Files in the store are hard links shared with every project installed from it. Deleting the store removes one name for each file, but the data stays on disk while a node_modules still links to it. So the space you get back is the part no project uses, not the size du reports.",
+        ],
+      },
+      {
+        h: "Shrink it safely",
+        p: [
+          "pnpm store prune removes package versions that no project refers to. It is the right first step, and it is safe to run at any time.",
+        ],
+        code: "pnpm store prune",
+      },
+      {
+        p: [
+          "Deleting the whole store is also safe; pnpm downloads missing packages on the next install. To get the full space back, delete old projects' node_modules too.",
+        ],
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds the pnpm store, shows its size and adds it to OMG Trash for review, with a note that the space freed can be smaller than that size because of the shared hard links.",
+        ],
+        code: "omg clean --category package_caches",
+      },
+    ],
+  },
+  {
+    slug: "gradle-cache-location-and-clean",
+    updated: "2026-12-09",
+    title: "Where is the Gradle cache, and is it safe to delete?",
+    description:
+      "What ~/.gradle/caches and ~/.gradle/wrapper/dists hold, how big they get on Android and Java machines, whether they are safe to delete, and how to clear them.",
+    summary: "~/.gradle/caches, old wrapper distributions, and stopping the daemon first.",
+    blocks: [
+      {
+        p: [
+          "Gradle keeps downloaded dependencies, transformed jars and build cache entries in ~/.gradle/caches, and every Gradle version a project's wrapper asked for in ~/.gradle/wrapper/dists. On an Android machine the two together often pass 10 GB.",
+        ],
+      },
+      {
+        h: "Where it is",
+        p: [
+          "On every platform it is .gradle in your home folder, or GRADLE_USER_HOME if you set it.",
+        ],
+        code: "du -sh ~/.gradle/caches ~/.gradle/wrapper/dists\ndu -sh ~/.gradle/wrapper/dists/*",
+      },
+      {
+        h: "Is it safe to delete?",
+        p: [
+          "Yes, after stopping the Gradle daemons, which keep files in the cache open. The next build downloads dependencies again and runs slower once.",
+        ],
+        code: "./gradlew --stop             # or: gradle --stop\nrm -rf ~/.gradle/caches",
+      },
+      {
+        h: "Old Gradle versions",
+        p: [
+          "Each folder in wrapper/dists is a full Gradle distribution of 100 to 200 MB. Versions no current project uses can go; a project that needs one again downloads it on its next build.",
+        ],
+        code: "rm -rf ~/.gradle/wrapper/dists/gradle-7.4-bin",
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds ~/.gradle/caches and each wrapper distribution unused for 30 days, shows their sizes and adds them to OMG Trash for review.",
+        ],
+        code: "omg clean --category package_caches",
+      },
+    ],
+  },
+  {
+    slug: "pip-and-uv-cache-location-and-clean",
+    updated: "2026-12-09",
+    title: "Where are the pip and uv caches, and how do I clear them?",
+    description:
+      "Where pip and uv keep downloaded packages and built wheels on macOS, Linux and Windows, whether the caches are safe to delete, and how to clear them with their own commands.",
+    summary: "pip cache purge, uv cache clean, and where each cache lives.",
+    blocks: [
+      {
+        p: [
+          "pip and uv keep every package they download and every wheel they build, so the next install is fast. Neither removes old versions on its own, and machine learning packages make these caches grow quickly.",
+        ],
+      },
+      {
+        h: "Where they are",
+        list: [
+          "pip on macOS: ~/Library/Caches/pip",
+          "pip on Linux: ~/.cache/pip",
+          "pip on Windows: %LOCALAPPDATA%\\pip\\Cache",
+          "uv on macOS and Linux: ~/.cache/uv",
+          "uv on Windows: %LOCALAPPDATA%\\uv\\cache",
+        ],
+        code: "pip cache dir\nuv cache dir",
+      },
+      {
+        h: "Clear the pip cache",
+        p: [
+          "It is safe to delete. Your virtualenvs keep their installed packages; only new installs download again.",
+        ],
+        code: "pip cache info\npip cache purge",
+      },
+      {
+        h: "Clear the uv cache",
+        p: [
+          "Use uv's own commands rather than deleting the folder by hand: uv's documentation asks you not to change the cache directly, and the commands take care of files in use. prune removes only unused entries.",
+        ],
+        code: "uv cache prune                # unused entries only\nuv cache clean                # everything",
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds both caches on every platform and shows their sizes next to your other caches, so you can see whether they are worth clearing.",
+        ],
+        code: "omg",
+      },
+    ],
+  },
+  {
+    slug: "go-build-and-module-cache-clean",
+    updated: "2026-12-09",
+    title: "Where are the Go build and module caches, and how do I clear them?",
+    description:
+      "Where Go keeps its build cache and downloaded modules on macOS, Linux and Windows, why rm -rf fails on the module cache, and how to clear both with go clean.",
+    summary: "GOCACHE, GOMODCACHE, and go clean -cache and -modcache.",
+    blocks: [
+      {
+        p: [
+          "Go keeps two caches: compiled packages and test results in the build cache, and the source of every module version you downloaded in the module cache. Both grow without limit by default.",
+        ],
+      },
+      {
+        h: "Where they are",
+        list: [
+          "Build cache on macOS: ~/Library/Caches/go-build",
+          "Build cache on Linux: ~/.cache/go-build",
+          "Build cache on Windows: %LOCALAPPDATA%\\go-build",
+          "Module cache everywhere: ~/go/pkg/mod (inside GOPATH)",
+        ],
+        code: "go env GOCACHE GOMODCACHE\ndu -sh \"$(go env GOCACHE)\" \"$(go env GOMODCACHE)\"",
+      },
+      {
+        h: "Clear them",
+        p: [
+          "Both are safe to delete. The next build compiles again and downloads the modules it needs. Use go clean: Go makes module files read-only, so a plain rm -rf on the module cache fails with permission errors.",
+        ],
+        code: "go clean -cache               # build cache\ngo clean -testcache           # only cached test results\ngo clean -modcache            # downloaded modules",
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds both caches, shows their sizes and adds them to OMG Trash for review. When it deletes the module cache, it makes those read-only folders writable only to remove them.",
+        ],
+        code: "omg clean --category package_caches",
+      },
+    ],
+  },
+  {
+    slug: "maven-m2-repository-clean",
+    updated: "2026-12-09",
+    title: "Is it safe to delete the Maven .m2 repository?",
+    description:
+      "What ~/.m2/repository holds, why it grows to many gigabytes, when it is safe to delete, and the one kind of file in it you cannot download again.",
+    summary: "~/.m2/repository, mvn install artifacts, and what to keep.",
+    blocks: [
+      {
+        p: [
+          "Maven keeps every library and plugin it downloads in your local repository and never removes old versions. On a machine that builds Java projects for a few years, it is common to find 5 to 20 GB there.",
+        ],
+      },
+      {
+        h: "Where it is",
+        p: [
+          "On every platform: .m2/repository in your home folder, unless localRepository in ~/.m2/settings.xml points somewhere else.",
+        ],
+        code: "du -sh ~/.m2/repository\ndu -sh ~/.m2/repository/*/ | sort -h | tail",
+      },
+      {
+        h: "Is it safe to delete?",
+        p: [
+          "Mostly yes: Maven downloads dependencies again on the next build. The exception is anything you put there with mvn install. Those artifacts came from your own builds, are not on any remote repository, and have to be built from source again. Keep ~/.m2/settings.xml, which holds your configuration and credentials, outside the folder you delete.",
+        ],
+        code: "rm -rf ~/.m2/repository",
+      },
+      {
+        h: "A narrower option",
+        p: ["To refresh only one project's dependencies, run this in its folder:"],
+        code: "mvn dependency:purge-local-repository",
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds the Maven repository, shows its size and adds it to OMG Trash for review, with a warning about locally installed artifacts.",
+        ],
+        code: "omg clean --category package_caches",
+      },
+    ],
+  },
+  {
+    slug: "cocoapods-cache-clean",
+    updated: "2026-12-09",
+    title: "How to clear the CocoaPods cache and old spec repos",
+    description:
+      "Where CocoaPods keeps downloaded pods and cloned spec repositories on a Mac, whether they are safe to delete, and how to clear them with pod cache clean and pod repo remove.",
+    summary: "~/Library/Caches/CocoaPods, ~/.cocoapods/repos, and pod cache clean.",
+    blocks: [
+      {
+        p: [
+          "CocoaPods keeps a copy of every pod version it downloads, and older setups cloned the whole spec repository, which alone can be several gigabytes.",
+        ],
+      },
+      {
+        h: "Where they are",
+        list: [
+          "Downloaded pods: ~/Library/Caches/CocoaPods",
+          "Spec repositories: ~/.cocoapods/repos",
+          "Each project's Pods folder, next to its Podfile",
+        ],
+        code: "du -sh ~/Library/Caches/CocoaPods ~/.cocoapods/repos/*",
+      },
+      {
+        h: "Clear the download cache",
+        p: ["Safe to delete; pod install downloads what it needs again."],
+        code: "pod cache list\npod cache clean --all",
+      },
+      {
+        h: "Old spec repositories",
+        p: [
+          "Since CocoaPods 1.8 the default source is the trunk CDN, so a cloned master repo is usually no longer used. Check pod repo list, then remove the ones your Podfiles do not name as a source:",
+        ],
+        code: "pod repo list\npod repo remove master",
+      },
+      {
+        h: "With omg",
+        p: [
+          "omg finds the CocoaPods cache, spec repositories unchanged for 30 days and large Pods folders next to a Podfile, and shows their sizes so you can decide.",
+        ],
+        code: "omg",
+      },
+    ],
+  },
 ];
