@@ -389,6 +389,11 @@ pub fn short_count(n: u64) -> String {
     }
 }
 
+pub fn files_label(n: u64) -> String {
+    let noun = if n == 1 { "file" } else { "files" };
+    format!("{} {noun}", short_count(n))
+}
+
 pub fn duration(secs: f64) -> String {
     let s = secs.max(0.0) as u64;
     if s < 60 {

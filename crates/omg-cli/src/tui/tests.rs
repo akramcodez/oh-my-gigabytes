@@ -357,6 +357,8 @@ fn wrapped_dialog_lines_keep_their_margin() {
 fn helpers_format_humanly() {
     assert_eq!(theme::count(1_234_567), "1,234,567");
     assert_eq!(theme::short_count(1_650_000), "1.65M");
+    assert_eq!(theme::files_label(1), "1 file");
+    assert_eq!(theme::files_label(0), "0 files");
     assert_eq!(theme::ago(1000, Some(1000 - 180)), "3m ago");
     assert_eq!(theme::bar(0.5, 4), "██  ");
     assert_eq!(theme::clean(b"a\x1bb"), "a\\u{1b}b");
