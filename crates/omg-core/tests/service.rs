@@ -229,7 +229,23 @@ fn desktop_delivery_uses_a_constant_argument_list_and_the_message_only() {
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     // Text that would be dangerous if it ever reached a shell or looked like an option.
     let text = "$(touch pwned) -- --urgency=critical `id`";
-    notify::deliver_with(&program, text).unwrap();
+    // Another test thread can fork while the script is still open for writing.
+    wait_until(
+        "the stand-in program to start",
+        10,
+        || match notify::deliver_with(&program, text) {
+            Ok(()) => true,
+            Err(error) => {
+                let kind = error.downcast_ref::<std::io::Error>().map(|e| e.kind());
+                assert_eq!(
+                    kind,
+                    Some(std::io::ErrorKind::ExecutableFileBusy),
+                    "{error}"
+                );
+                false
+            }
+        },
+    );
     wait_until("the stand-in program to run", 10, || record.exists());
     let argv = fs::read_to_string(&record).unwrap();
     assert_eq!(

@@ -498,7 +498,7 @@ function dirRow(child, max) {
     child.dir ? chevron() : h("span"),
     h("div", { class: "name" }, h("strong", {}, child.name), h("div", { class: "meta" }, tags, bar)),
     h("span", { class: "size" }, child.size),
-    locked ? h("span") : actions(trashToggle(child)));
+    locked ? h("span", { class: "row-actions" }) : actions(trashToggle(child)));
 }
 
 function brief(text) {
@@ -545,7 +545,7 @@ function browse() {
   const crumbs = h("nav", { class: "crumbs", "aria-label": "Folder" },
     d.crumbs.map((c, i) => [i ? h("span", { "aria-hidden": "true" }, "/") : null, h("button", { type: "button", onclick: () => go(c.p) }, c.name)]));
   return [
-    page("Browse", here.name, d.total ? `${d.total.size} in ${d.total.files.toLocaleString()} files` : "Not scanned yet",
+    page("Browse", here.name, d.total ? `${d.total.size} in ${d.total.files.toLocaleString()} ${d.total.files === 1 ? "file" : "files"}` : "Not scanned yet",
       d.p ? button("Up", () => go(d.crumbs[d.crumbs.length - 2].p)) : null),
     panel(crumbs, { note: `${d.children.length} item(s)` },
       d.children.length ? rows(d.children, (c) => dirRow(c, max)) : empty("Empty folder.")),
@@ -566,7 +566,7 @@ function findingRow(f) {
         h("span", { class: locked ? "tag plain" : "tag brand" }, locked ? "protected" : label(f.category)),
         h("span", { class: "path" }, f.path))),
     h("span", { class: "size" }, f.size),
-    locked ? h("span") : actions(trashToggle(f)));
+    locked ? h("span", { class: "row-actions" }) : actions(trashToggle(f)));
 }
 
 function findings() {

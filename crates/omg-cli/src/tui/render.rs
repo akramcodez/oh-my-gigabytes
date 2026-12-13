@@ -795,10 +795,10 @@ fn browse(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lines
     if let Some(total) = &view.total {
         crumbs.push(Span::styled(
             format!(
-                "   {}{} · {} files",
+                "   {}{} · {}",
                 if total.incomplete { "≥ " } else { "" },
                 bytes(total.allocated),
-                short_count(total.files)
+                files_label(total.files)
             ),
             theme.bold(),
         ));
@@ -847,9 +847,9 @@ fn browse(state: &AppState, theme: &Theme, width: usize, height: usize) -> Lines
             } else if child.incomplete && child.files == 0 && child.dirs == 0 {
                 "  unreadable".into()
             } else if child.incomplete {
-                format!("  {} files · incomplete", short_count(child.files))
+                format!("  {} · incomplete", files_label(child.files))
             } else {
-                format!("  {} files", short_count(child.files))
+                format!("  {}", files_label(child.files))
             },
             if child.incomplete {
                 theme.warn()

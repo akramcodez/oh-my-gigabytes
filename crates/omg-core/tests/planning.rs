@@ -64,3 +64,12 @@ fn explicit_preview_is_read_only_and_execution_cannot_bypass_denial() {
     );
     assert!(platform::path(&plan.items[0].path).unwrap().is_relative());
 }
+
+#[test]
+fn rollback_without_an_imported_catalog_says_so() {
+    let state = tempfile::tempdir().unwrap();
+    fs::set_permissions(state.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let mut index = Index::open(state.path()).unwrap();
+    let error = index.rollback_catalog().unwrap_err();
+    assert_eq!(error.to_string(), "no previous verified catalog");
+}

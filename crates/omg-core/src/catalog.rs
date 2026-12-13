@@ -711,12 +711,14 @@ impl Index {
     }
     pub fn rollback_catalog(&mut self) -> Result<()> {
         let tx = self.db.transaction()?;
-        let (active, previous): (String, Option<String>) = tx.query_row(
-            "SELECT active,previous FROM catalog_state WHERE singleton=1",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
-        let Some(previous) = previous else {
+        let state: Option<(String, Option<String>)> = tx
+            .query_row(
+                "SELECT active,previous FROM catalog_state WHERE singleton=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((active, Some(previous))) = state else {
             bail!("no previous verified catalog");
         };
         tx.execute(
