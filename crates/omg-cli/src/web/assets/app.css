@@ -698,6 +698,15 @@ body:has(.selectbar) .toasts {
 }
 
 .nav a:hover,
+.nav-button.has-update::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
 .nav-button:hover {
   color: var(--ink);
   background: var(--paper-2);

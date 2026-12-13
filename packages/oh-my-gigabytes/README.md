@@ -64,6 +64,8 @@ omg doctor                           # health check
 
 `omg --help` lists every command.
 
+When a newer release is on npm, Options (`m` in the terminal, the Options button in `omg web`) says so and offers Update, which runs `npm install -g oh-my-gigabytes@<version>`. Set `OMG_NO_UPDATE_CHECK=1` to turn the check off.
+
 ## Deleting files
 
 - `d` deletes the selected item and `D` everything in OMG Trash, after a confirmation that shows the exact paths and size. **There is no undo.**

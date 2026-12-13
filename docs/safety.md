@@ -38,6 +38,12 @@ No force flag, user exclusion override, or custom rule may weaken these invarian
 >
 > `every_catalog_category_is_suggested_aged_or_listed_only_on_purpose` (`crates/omg-core/tests/suggestions.rs`) fails when a catalog category is in none or more than one of these sets, so a new category cannot be suggested by accident.
 
+> **Owner decision D19 (2026-12-13): checking for and installing a newer release (S12).** When omg is started by the npm launcher (`OMG_NPM_ROOT` set by `bin/omg.js`), the interface asks the user's own npm for `oh-my-gigabytes@latest` once per start (`crates/omg-cli/src/update.rs`). This sends only the package name to the user's npm registry, nothing about the machine, its files or its findings, so it is not an S12 upload. `OMG_NO_UPDATE_CHECK=1` turns it off; a copy not started through npm never checks.
+>
+> - Only a higher `x.y.z` release is offered; pre-releases never are.
+> - Installing runs only when the user chooses Update in Options, only when the running copy is npm's global install, and only on Linux and macOS: `npm install -g oh-my-gigabytes@<version>`, with npm's own signature and integrity checks and the launcher's release verification on the next start. omg never uses `sudo`; when npm cannot write its global folder, or on Windows (the running binary is locked), Options shows the command to run instead.
+> - An update never runs from a scan, the service, auto delete or a scheduled job.
+
 > **Owner decision (2026-12-06): a scan adds everything not refused.** This replaces D17's "listed only" and "once big and unchanged for 30 days" for what a scan adds: `Index::suggest` adds every finding that is not protected to OMG Trash (the in-use rule for project output under 500 MB stays). Adding is not deleting: every item still needs a confirmed plan, and the refused group is unchanged. Auto delete (D16) never takes `LISTED_ONLY_CATEGORIES` or `AGED_LISTED_ONLY` items (`Standing::ByHand`), and takes `AGED_CATEGORIES` and toolchains only with the wider permission.
 
 > **Owner decision (2026-12-06): the interface in a browser (`omg web`).** `omg web` serves the same interface as the terminal one to a browser on the same computer. It is another front end, not another deletion path: it deletes only through `prepare_delete`, a confirmation bound to the plan's fingerprint and `delete_permanently`, and Docker only through `docker::Engine::remove`. The limits:

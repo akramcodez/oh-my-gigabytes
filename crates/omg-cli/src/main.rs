@@ -9,6 +9,7 @@ use std::{
     sync::{Arc, atomic::AtomicBool},
 };
 mod tui;
+mod update;
 mod web;
 
 /// Rust reports an MSYS or Cygwin pty (mintty) as a terminal, but it is a pipe: the console the
