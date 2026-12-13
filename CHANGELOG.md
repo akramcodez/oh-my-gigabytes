@@ -2,7 +2,7 @@
 
 Notable changes to OMG (Oh My Gigabytes). Every release is a development preview; full notes are on the [releases page](https://github.com/akramcodez/oh-my-gigabytes/releases).
 
-## 0.3.0 (2026-12-09)
+## 0.3.0 (2026-12-13)
 
 - **`omg web`, the interface in a browser.** `omg web` serves the same interface on 127.0.0.1 only and prints a link: Overview, Browse, Findings, OMG Trash, Deleted and Options (auto trash, auto delete, theme, Docker). The link carries a one-time code that the page trades for a session token; every request must name this server in `Host` and `Origin`, and changes also need a JSON body and no cross-site request. Deleting uses the same confirmed plan and `delete_permanently` path as the terminal interface, and the page sends back only the plan's fingerprint. `--port N` picks a port and `--no-open` only prints the link.
 - **A scan adds everything not refused to OMG Trash.** After a scan, every finding that is not protected is added to OMG Trash, including large files, old videos, duplicate copies, application data and conda environments, which 0.2.1 only listed. Adding deletes nothing: each item still needs a confirmed plan. Auto delete never takes those hand-only kinds (large files, media, copies, application data, unknown stores, Xcode archives, conda environments), whatever the permission, and OMG Trash tags them "left for you" or "delete by hand". Output of a project used in the last 7 days is still left out unless it is 500 MB or more.
