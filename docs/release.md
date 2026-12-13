@@ -29,7 +29,7 @@ The assembly output parent must already exist; output itself must not exist. Exa
 node scripts/assemble-release.js \
   --binary target/release/omg \
   --target linux-x64-gnu \
-  --version 0.2.1 \
+  --version 0.3.0 \
   --public-key /trusted/key-location/omg-release-public.pem \
   --private-key /private/key-location/omg-release-private.pem \
   --out /existing/output-parent/omg-0.1.0
@@ -104,7 +104,7 @@ Everything below runs on a commit that has passed `Checks`. Steps marked **owner
 3. **Sign (owner).** With the production key kept outside the repository and `gh` 2.49 or newer:
 
    ```sh
-   node scripts/sign-release.js --artifacts ci-artifacts --version 0.2.1 \
+   node scripts/sign-release.js --artifacts ci-artifacts --version 0.3.0 \
      --public-key /safe/release-public.pem --private-key /safe/release-private.pem \
      --out signed --repo akramcodez/oh-my-gigabytes
    ```
