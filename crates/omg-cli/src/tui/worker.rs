@@ -34,6 +34,12 @@ pub enum Request {
         ids: Vec<i64>,
         undo: Vec<i64>,
     },
+    /// Plan the deletion of this one folder together with the key, credential or database files
+    /// inside it.
+    PrepareDeleteAlone {
+        id: i64,
+        undo: Vec<i64>,
+    },
     /// Add to OMG Trash and immediately prepare a one-item delete plan.
     DeleteNow {
         path: Vec<u8>,
@@ -222,7 +228,7 @@ pub(crate) fn stage_delete(
     };
     // A folder that can still be deleted around its protected items stays staged for that choice;
     // cancelling takes it back out.
-    if plan.items.is_empty() && plan.keepable.is_empty() && !existed {
+    if plan.items.is_empty() && plan.keepable.is_empty() && plan.alone.is_empty() && !existed {
         index.unmark(id)?;
     }
     Ok((plan, if existed { vec![] } else { vec![id] }))
@@ -374,6 +380,12 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                                 plan: Box::new(
                                     index.prepare_delete_keeping_protected(&ids, &home)?,
                                 ),
+                                undo,
+                            });
+                        }
+                        Request::PrepareDeleteAlone { id, undo } => {
+                            send(Response::DeletePlan {
+                                plan: Box::new(index.prepare_delete_alone(id, &home)?),
                                 undo,
                             });
                         }

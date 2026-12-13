@@ -285,6 +285,20 @@ impl Server {
                 drop(index);
                 Ok(self.issue(next, undo))
             }
+            ("POST", "/api/delete/alone") => {
+                let fingerprint = body["fingerprint"].as_str().unwrap_or_default();
+                let (plan, undo) = lock(&self.plans)
+                    .remove(fingerprint)
+                    .ok_or_else(|| anyhow!("this review expired; open it again"))?;
+                let [id] = plan.alone[..] else {
+                    bail!("select one folder to delete it with the protected files inside");
+                };
+                let mut index = lock(&self.index);
+                index.discard_plan(fingerprint);
+                let next = index.prepare_delete_alone(id, &self.home)?;
+                drop(index);
+                Ok(self.issue(next, undo))
+            }
             ("POST", "/api/delete/confirm") => {
                 if !crate::tui::delete_available() {
                     bail!(if omg_core::PERMANENT_DELETE {
@@ -780,6 +794,10 @@ fn plan_json(plan: &DeletePlan, undo: &[i64], at: impl Fn(&[u8]) -> String) -> V
         "kept": kept.len(),
         "kept_example": kept.first().map(|(p, _)| at(p)),
         "keepable": !plan.keepable.is_empty(),
+        "alone": plan.items.is_empty() && plan.requested.len() <= 1 && plan.alone.len() == 1,
+        "with_protected": plan.with_protected,
+        "protected": plan.protected.iter().take(50).map(|p| at(p)).collect::<Vec<_>>(),
+        "protected_count": plan.protected.len(),
         "undo": undo.len(),
     })
 }
@@ -808,11 +826,7 @@ fn deleted_message(report: &omg_core::cleanup::DeleteReport) -> String {
         } else {
             format!(" · kept {} protected item(s) in place", kept.len())
         },
-        if skipped.is_empty() {
-            String::new()
-        } else {
-            format!(" · {} skipped: {}", skipped.len(), skipped[0].1)
-        },
+        crate::tui::skipped_note(&skipped),
     )
 }
 
@@ -968,6 +982,18 @@ mod tests {
         if crate::tui::delete_available() {
             assert_eq!(forged.status, 400);
             assert!(body(&forged)["error"].as_str().unwrap().contains("expired"));
+        }
+        let alone = post(
+            &server,
+            "/api/delete/alone",
+            &[auth],
+            "{\"fingerprint\":\"abc\"}",
+        );
+        if crate::tui::delete_available() {
+            assert_eq!(
+                alone.status, 400,
+                "a forged plan never reaches a delete on its own"
+            );
         }
         let cancelled = post(
             &server,

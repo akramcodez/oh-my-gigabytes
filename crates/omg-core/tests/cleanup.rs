@@ -2599,7 +2599,12 @@ fn copilot_cursor_and_gemini_sessions_come_from_store_rules() {
     );
     let ids: Vec<i64> = found.iter().map(|p| id_of(&index, p)).collect();
     let plan = index.prepare_delete(&ids, h).unwrap();
-    assert_eq!(plan.items.len(), 3, "sessions of every tool go in one plan");
+    assert_eq!(plan.items.len(), 2, "sessions of every tool go in one plan");
+    // A chat folder holding its database is not taken by a bigger delete; the review says so and
+    // it can still be deleted on its own.
+    let chat = id_of(&index, b".cursor/chats/0a1b/chat-1");
+    assert_eq!(plan.alone, vec![chat]);
+    assert!(plan.denied[0].1.contains("on its own"), "{:?}", plan.denied);
 }
 
 #[test]
@@ -3583,4 +3588,96 @@ fn application_caches_go_to_omg_trash_and_other_app_data_is_listed_with_a_warnin
             item.reason
         );
     }
+}
+
+/// An old release folder: build files plus a public key and a small database.
+fn release_folder(h: &Path, name: &str) {
+    fs::create_dir_all(h.join(name).join("signed")).unwrap();
+    fs::write(h.join(name).join("omg.tgz"), vec![7u8; 9000]).unwrap();
+    fs::write(h.join(name).join("signed/release-public.pem"), b"key").unwrap();
+    fs::write(h.join(name).join("signed/cache.db"), b"db").unwrap();
+}
+
+#[test]
+fn a_folder_with_key_or_database_files_is_refused_up_front_and_deletable_on_its_own() {
+    let (home, state) = setup();
+    let h = home.path();
+    release_folder(h, "beta2");
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    index.mark(b"beta2", 1, h).unwrap();
+    let id = id_of(&index, b"beta2");
+
+    // The review says why and how, instead of planning it and skipping it at deletion.
+    let plan = index.prepare_delete(&[id], h).unwrap();
+    assert!(plan.items.is_empty(), "{plan:?}");
+    assert_eq!(plan.alone, vec![id]);
+    assert!(
+        plan.denied[0].1.contains("2 protected file(s)")
+            && plan.denied[0].1.contains("delete this folder on its own"),
+        "{:?}",
+        plan.denied
+    );
+    index.discard_plan(&plan.fingerprint.clone());
+
+    let alone = index.prepare_delete_alone(id, h).unwrap();
+    assert!(alone.with_protected);
+    assert_eq!(alone.items.len(), 1);
+    let mut listed = alone.protected.clone();
+    listed.sort();
+    assert_eq!(
+        listed,
+        vec![
+            b"beta2/signed/cache.db".to_vec(),
+            b"beta2/signed/release-public.pem".to_vec()
+        ]
+    );
+    let report = index
+        .delete_permanently(&alone, &alone.fingerprint.clone(), h)
+        .unwrap();
+    assert_eq!(report.deleted, vec![b"beta2".to_vec()], "{report:?}");
+    assert!(!h.join("beta2").exists());
+}
+
+#[test]
+fn folders_with_protected_files_selected_together_are_all_kept() {
+    let (home, state) = setup();
+    let h = home.path();
+    release_folder(h, "rc");
+    release_folder(h, "r2");
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    index.mark(b"rc", 1, h).unwrap();
+    index.mark(b"r2", 1, h).unwrap();
+    let ids = [id_of(&index, b"rc"), id_of(&index, b"r2")];
+
+    // Deleting both together removes nothing and says to delete each on its own.
+    let plan = index.prepare_delete(&ids, h).unwrap();
+    assert!(plan.items.is_empty());
+    let report = index
+        .delete_permanently(&plan, &plan.fingerprint.clone(), h)
+        .unwrap();
+    assert!(report.deleted.is_empty());
+    assert_eq!(report.skipped.len(), 2);
+    assert!(h.join("rc/signed/release-public.pem").exists());
+    assert!(h.join("r2/signed/cache.db").exists());
+}
+
+#[test]
+fn other_protected_items_inside_still_refuse_a_folder_on_its_own() {
+    let (home, state) = setup();
+    let h = home.path();
+    release_folder(h, "mixed");
+    fs::create_dir_all(h.join("mixed/Old.photoslibrary")).unwrap();
+    fs::write(h.join("mixed/Old.photoslibrary/photo"), b"jpg").unwrap();
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    index.mark(b"mixed", 1, h).unwrap();
+    let id = id_of(&index, b"mixed");
+    let plan = index.prepare_delete(&[id], h).unwrap();
+    assert!(plan.items.is_empty() && plan.alone.is_empty(), "{plan:?}");
+    assert!(plan.denied[0].1.contains("media library"), "{plan:?}");
+    let error = index.prepare_delete_alone(id, h).unwrap_err().to_string();
+    assert!(error.contains("media library"), "{error}");
+    assert!(h.join("mixed/Old.photoslibrary/photo").exists());
 }
