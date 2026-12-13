@@ -174,6 +174,7 @@ pub enum Tone {
 #[derive(Clone)]
 pub enum Action {
     Scan(bool),
+    Update,
     Go(Tab),
     Help,
     Quit,
@@ -345,6 +346,7 @@ struct App {
     cancel: Arc<AtomicBool>,
     job: Option<Job>,
     state_path: std::path::PathBuf,
+    updater: crate::update::Updater,
 }
 
 impl App {
@@ -444,6 +446,25 @@ impl App {
                 tone,
             })
         };
+        let update = self.updater.snapshot();
+        let mut body = vec![];
+        if let Some(note) = update.note() {
+            body.push((note, Tone::Normal));
+        }
+        if update.automatic
+            && matches!(
+                update.state,
+                crate::update::State::Available | crate::update::State::Failed(_)
+            )
+            && let Some(latest) = &update.latest
+        {
+            push(
+                &format!("Update to {latest}"),
+                None,
+                Action::Update,
+                Tone::Normal,
+            );
+        }
         if s.target().is_some() {
             push(
                 "Add to / remove from OMG Trash",
@@ -582,7 +603,7 @@ impl App {
         push("Quit", Some('q'), Action::Quit, Tone::Normal);
         self.state.menu = Some(Menu {
             title: "Options".into(),
-            body: vec![],
+            body,
             choices,
             cursor: 0,
             tone: Tone::Normal,
@@ -745,6 +766,11 @@ impl App {
                 self.state.message = "Cancelled. Nothing was deleted.".into();
             }
             Action::Scan(full) => self.start_scan(full)?,
+            Action::Update => {
+                if !self.updater.install() {
+                    self.state.message = "Nothing to update.".into();
+                }
+            }
             Action::Go(tab) => {
                 self.state.tab = tab;
                 self.state.cursor = 0;
@@ -1627,7 +1653,9 @@ pub fn run(index: Index) -> Result<()> {
         cancel: Arc::new(AtomicBool::new(false)),
         job: None,
         state_path,
+        updater: crate::update::Updater::start(),
     };
+    let mut update = app.updater.snapshot();
     if omg_core::index::lock_held(&app.state_path, "scan.lock") {
         app.state.watching = true;
         app.state.message = "Scan busy, checking…".into();
@@ -1695,6 +1723,19 @@ pub fn run(index: Index) -> Result<()> {
                     && scan.progress.load(Ordering::Relaxed) & omg_core::scanner::FINISHING != 0
                 {
                     scan.finishing_since = Some(Instant::now());
+                }
+                let now = app.updater.snapshot();
+                if now != update {
+                    update = now;
+                    if let Some(note) = update.note() {
+                        app.state.message = match update.state {
+                            crate::update::State::Available if update.automatic => {
+                                format!("{note} Press m, then Update.")
+                            }
+                            _ => note,
+                        };
+                        dirty = true;
+                    }
                 }
                 if app.state.watching && last_poll.elapsed() >= Duration::from_millis(800) {
                     last_poll = Instant::now();

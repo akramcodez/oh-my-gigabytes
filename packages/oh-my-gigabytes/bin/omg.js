@@ -27,7 +27,8 @@ function main() {
   const { binary } = verifyArtifact(artifact, trust, { target, version: pkg.version });
   // Trust is rooted in the installed wrapper. Installation directories must remain user-controlled.
   // Reverify every launch, never accept a cached digest for a replaced executable.
-  const child = spawn(binary, process.argv.slice(2), { stdio: 'inherit', shell: false });
+  // OMG_NPM_ROOT lets the native binary offer an update through npm for this installed copy.
+  const child = spawn(binary, process.argv.slice(2), { stdio: 'inherit', shell: false, env: { ...process.env, OMG_NPM_ROOT: root } });
   const handlers = new Map();
   if (process.platform === 'win32') {
     // Windows delivers Ctrl+C, Ctrl+Break and window-close to every process on the console, so the

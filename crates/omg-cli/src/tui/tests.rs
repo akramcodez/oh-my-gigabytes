@@ -643,6 +643,12 @@ fn test_app() -> (App, std::sync::mpsc::Receiver<Request>) {
         cancel: Arc::new(AtomicBool::new(false)),
         job: None,
         state_path: std::path::PathBuf::new(),
+        updater: crate::update::Updater::fixed(crate::update::Snapshot {
+            state: crate::update::State::Off,
+            latest: None,
+            automatic: false,
+            command: String::new(),
+        }),
     };
     (app, rx)
 }
@@ -1191,4 +1197,55 @@ fn browse_up_restores_cursor() {
         total: None,
     });
     assert_eq!((app.state.cursor, app.state.scroll.get()), (2, 1));
+}
+
+#[test]
+fn options_offer_an_update_only_when_npm_can_install_it() {
+    use crate::update::{Snapshot, State, Updater};
+    let labels = |app: &App| {
+        let menu = app.state.menu.as_ref().unwrap();
+        (
+            menu.choices
+                .iter()
+                .map(|c| c.label.clone())
+                .collect::<Vec<_>>(),
+            menu.body.iter().map(|b| b.0.clone()).collect::<Vec<_>>(),
+        )
+    };
+    let (mut app, _rx) = test_app();
+    app.open_menu();
+    let (choices, body) = labels(&app);
+    assert!(!choices.iter().any(|c| c.starts_with("Update")));
+    assert!(body.is_empty());
+
+    app.updater = Updater::fixed(Snapshot {
+        state: State::Available,
+        latest: Some("9.9.9".into()),
+        automatic: true,
+        command: "npm install -g oh-my-gigabytes@9.9.9".into(),
+    });
+    app.open_menu();
+    let (choices, body) = labels(&app);
+    assert!(
+        choices.iter().any(|c| c == "Update to 9.9.9"),
+        "{choices:?}"
+    );
+    assert!(
+        body[0].starts_with("Version 9.9.9 is available"),
+        "{body:?}"
+    );
+
+    app.updater = Updater::fixed(Snapshot {
+        state: State::Available,
+        latest: Some("9.9.9".into()),
+        automatic: false,
+        command: "npm install -g oh-my-gigabytes@9.9.9".into(),
+    });
+    app.open_menu();
+    let (choices, body) = labels(&app);
+    assert!(!choices.iter().any(|c| c.starts_with("Update")));
+    assert!(
+        body[0].ends_with("Quit omg and run: npm install -g oh-my-gigabytes@9.9.9"),
+        "{body:?}"
+    );
 }

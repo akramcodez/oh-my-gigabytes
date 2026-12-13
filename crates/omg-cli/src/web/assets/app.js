@@ -127,6 +127,7 @@ async function signIn() {
   const scan = await api("/api/scan").catch(() => null);
   if (scan && scan.running) poll();
   else if (scan && scan.other) toast("Another scan is running.");
+  setTimeout(checkUpdate, 1500);
 }
 
 async function refresh() {
@@ -778,10 +779,27 @@ function field(text, hint, control) {
   return h("div", { class: "field" }, h("span", {}, text, hint ? h("small", {}, hint) : null), control);
 }
 
+async function checkUpdate() {
+  try {
+    state.update = await api("/api/update");
+  } catch {
+    return;
+  }
+  const u = state.update;
+  $("options").classList.toggle("has-update", u.state === "available");
+  if (u.state === "checking" || u.state === "installing") setTimeout(checkUpdate, 2000);
+  else if (state.updateShown !== u.state && u.note && u.state !== "current") {
+    state.updateShown = u.state;
+    toast(u.state === "available" && u.automatic ? `${u.note} Update it in Options.` : u.note, u.state === "failed");
+  }
+}
+
 async function options() {
   const s = state.summary;
   if (!s) return;
   const a = s.auto;
+  const u = state.update;
+  const canUpdate = u && u.automatic && (u.state === "available" || u.state === "failed");
   const [trashField, autoTrash] = toggle("Add findings to OMG Trash on scan", null, s.auto_trash);
   const look = button(cap(theme()), (event) => {
     const next = THEMES[(THEMES.indexOf(theme()) + 1) % THEMES.length];
@@ -791,6 +809,8 @@ async function options() {
   }, "small");
   const choice = await dialog((done) => [
     h("h3", {}, "Options"),
+    u && u.note ? h("div", { class: "group" },
+      field("Update", u.note, canUpdate ? button(`Update to ${u.latest}`, () => done("update"), "small") : null)) : null,
     h("div", { class: "group" },
       trashField,
       field("Theme", null, look),
@@ -803,6 +823,16 @@ async function options() {
       button("Done", () => done("save"))),
   ]);
   if (autoTrash.checked !== s.auto_trash) await act("/api/settings", { auto_trash: autoTrash.checked });
+  if (choice === "update") {
+    try {
+      state.update = await api("/api/update", {});
+      state.updateShown = "installing";
+      toast(state.update.note);
+      setTimeout(checkUpdate, 2000);
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
   if (choice === "auto") await autoDelete();
   if (choice === "docker") await docker();
   if (choice === "full") await scan(true);

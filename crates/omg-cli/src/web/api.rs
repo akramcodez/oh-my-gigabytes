@@ -60,6 +60,28 @@ pub struct Server {
     scan: Mutex<Option<ScanJob>>,
     notices: Mutex<Vec<String>>,
     stop: AtomicBool,
+    updater: crate::update::Updater,
+}
+
+fn update_json(s: &crate::update::Snapshot) -> Value {
+    use crate::update::State;
+    let state = match s.state {
+        State::Off => "off",
+        State::Checking => "checking",
+        State::Current => "current",
+        State::Available => "available",
+        State::Installing => "installing",
+        State::Installed => "installed",
+        State::Failed(_) => "failed",
+    };
+    json!({
+        "state": state,
+        "current": crate::update::CURRENT,
+        "latest": s.latest,
+        "automatic": s.automatic,
+        "command": s.command,
+        "note": s.note(),
+    })
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -103,6 +125,7 @@ impl Server {
             scan: Mutex::default(),
             notices: Mutex::new(notices),
             stop: AtomicBool::new(false),
+            updater: crate::update::Updater::start(),
         })
     }
 
@@ -357,6 +380,13 @@ impl Server {
             }
             ("POST", "/api/docker/plan") => self.docker_plan(),
             ("POST", "/api/docker/remove") => self.docker_remove(body),
+            ("GET", "/api/update") => Ok(update_json(&self.updater.snapshot())),
+            ("POST", "/api/update") => {
+                if !self.updater.install() {
+                    bail!("Nothing to update.");
+                }
+                Ok(update_json(&self.updater.snapshot()))
+            }
             ("POST", "/api/stop") => {
                 self.stop.store(true, Ordering::Relaxed);
                 message("omg web stopped. You can close this tab.")
@@ -983,5 +1013,10 @@ mod tests {
             post(&server, "/api/auto/on", &[auth], "{\"days\":3}").status,
             400
         );
+        let update = get(&server, "/api/update", &[("Host", "127.0.0.1:4100"), auth]);
+        assert_eq!(update.status, 200);
+        assert_eq!(body(&update)["current"], crate::update::CURRENT);
+        assert_eq!(post(&server, "/api/update", &[auth], "{}").status, 400);
+        assert_eq!(post(&server, "/api/update", &[], "{}").status, 401);
     }
 }
