@@ -114,7 +114,7 @@ Everything below runs on a commit that has passed `Checks`. Steps marked **owner
 5. **Draft release (owner).** Create a draft GitHub Release and upload `signed/tarballs/*`, `signed/offline/*`, `SHA256SUMS`, `release-public.pem`, `KEY-FINGERPRINT.txt` and the SBOM. Publish the key fingerprint somewhere independent of the release (the README, `SECURITY.md`, a post).
 6. **Smoke.** Run `Install smoke test` with `source=release`, the release tag and the trusted fingerprint (and `previous_tag` for an upgrade check).
 7. **npm (owner).** `npm publish` each tarball with the platform packages first and `oh-my-gigabytes-<version>.tgz` last. A stable version such as `0.1.0` goes to `latest`, so a plain `npm install oh-my-gigabytes` selects it; a pre-release such as `0.1.0-beta.2` needs `--tag beta` (npm refuses a pre-release on `latest` without an explicit tag). Afterwards `npm dist-tag ls oh-my-gigabytes` must show `latest` on the new version. Names `oh-my-gigabytes` and `oh-my-gigabytes-<target>` were unclaimed on 2026-10-18.
-8. **Publish the release**, and record the run ids under [Not passed yet](#not-passed-yet).
+8. **Publish the release**, record the run ids under [Not passed yet](#not-passed-yet), and set `VERSION` in `website/lib/site.ts` to the new version (the website shows it).
 
 ### Apple and Windows signatures (optional, not used yet)
 
