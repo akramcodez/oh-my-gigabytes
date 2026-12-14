@@ -53,6 +53,12 @@ No force flag, user exclusion override, or custom rule may weaken these invarian
 > - Delete plans stay on the server. The page sends back only a fingerprint, which works once, and only for a plan this server issued.
 > - Responses forbid framing, caching, referrers and any script or style not served by omg itself. The server logs no paths.
 
+> **Owner decision D18 (2026-12-13): one folder may go with the key and database files inside it, an amendment to S03.** A folder the user chose that holds files protected only by their name (key and credential files such as `.pem` and `.key`, databases, disk images, unfinished downloads: `policy::SECRET_FILE` and `policy::DATA_FILE`) is refused by any bigger delete, and the review says so before anything runs. The user may delete that one folder on its own (`Index::prepare_delete_alone`, `Kind::Alone`) after a second confirmation that lists the protected files inside. The limits:
+> - Only one folder, chosen alone, in the terminal or browser interface. Plans with several items, `omg clean` and auto delete (D16) never use it.
+> - Only folders that are otherwise deletable as plain folders or old projects. The folder's own verdict (home only, standard folders, active repositories, macOS hazards) is unchanged.
+> - Everything else inside still refuses it: protected folder names (`.ssh`, `.gnupg`, `.aws`, `.git` and the rest), excluded entries (`.npmrc`, `.git-credentials`, `.pgpass`), media libraries, app bundles, container VMs, mount points and links, which are removed and never followed.
+> - The confirmation lists the protected files found by the last scan, and the confirmed plan includes that list. The delete re-checks every entry on disk as before: a replaced folder or a newly appeared item of the kinds above stops it.
+
 > **Owner decision (2026-12-03): old videos and application folders.** Within D17:
 >
 > - Screen recordings saved by macOS directly in `~/Library/Group Containers/group.com.apple.screencapture/ScreenRecordings/` are the user's own files, not application state, so `policy::private_library` no longer protects them. Old videos there and in the personal folders are listed (`old_media`) and deletable after a confirmed plan, never added by a scan. Videos inside an active repository stay refused.

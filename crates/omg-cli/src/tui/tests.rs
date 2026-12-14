@@ -752,6 +752,9 @@ fn plan_of(
         created: 0,
         keepable,
         requested: vec![],
+        alone: vec![],
+        with_protected: false,
+        protected: vec![],
     }
 }
 
@@ -1197,6 +1200,111 @@ fn browse_up_restores_cursor() {
         total: None,
     });
     assert_eq!((app.state.cursor, app.state.scroll.get()), (2, 1));
+}
+
+#[test]
+fn skipped_items_say_why_and_how_to_delete_them() {
+    let one = (b"beta2".to_vec(), "contains 1 protected file(s) (x), for example beta2/k.pem; delete this folder on its own to remove it with them".to_string());
+    let two = (b"rc".to_vec(), one.1.clone());
+    assert_eq!(
+        super::skipped_note(&[&one]),
+        format!(" · 1 skipped: {}", one.1)
+    );
+    assert!(super::skipped_note(&[&one, &two]).contains(
+        "2 skipped: they hold key, credential or database files; delete each folder on its own"
+    ));
+    let other = (b"x".to_vec(), "replaced since review".to_string());
+    assert!(
+        super::skipped_note(&[&other, &one])
+            .contains("2 skipped, for example: replaced since review")
+    );
+}
+
+/// A folder holding key or database files was planned and then skipped. Now its review offers a
+/// delete on its own, and that plan lists the protected files before the last question.
+#[cfg(feature = "permanent-delete")]
+#[test]
+fn a_folder_with_protected_files_offers_a_delete_on_its_own_and_lists_them() {
+    let (mut app, rx) = test_app();
+    let mut plan = plan_of(
+        vec![],
+        vec![(
+            b"omg-release/beta2".to_vec(),
+            "contains 1 protected file(s) (database, disk image, credential or active download), for example omg-release/beta2/signed/release-public.pem; delete this folder on its own to remove it with them".into(),
+        )],
+        vec![],
+    );
+    plan.alone = vec![7];
+    plan.requested = vec![7];
+    app.confirm_delete(plan, vec![7]);
+    let menu = app.state.menu.as_ref().unwrap();
+    assert_eq!(menu.title, "Protected files inside");
+    let labels: Vec<&str> = menu.choices.iter().map(|c| c.label.as_str()).collect();
+    assert!(
+        labels.contains(&"Delete it with the protected files…"),
+        "{labels:?}"
+    );
+    let pick = labels
+        .iter()
+        .position(|l| l.starts_with("Delete it with"))
+        .unwrap()
+        + 1;
+    app.handle_key(event::KeyEvent::new(
+        KeyCode::Char(char::from_digit(pick as u32, 10).unwrap()),
+        KeyModifiers::NONE,
+    ))
+    .unwrap();
+    let sent: Vec<Request> = rx.try_iter().collect();
+    if !super::delete_available() {
+        assert!(sent.is_empty());
+        return;
+    }
+    assert!(matches!(&sent[0], Request::DiscardPlan(f) if f == "fingerprint"));
+    assert!(matches!(
+        &sent[1],
+        Request::PrepareDeleteAlone { id: 7, .. }
+    ));
+
+    let mut alone = plan_of(vec![piece(7, "omg-release/beta2")], vec![], vec![]);
+    alone.with_protected = true;
+    alone.protected = vec![b"omg-release/beta2/signed/release-public.pem".to_vec()];
+    app.confirm_delete(alone, vec![7]);
+    let menu = app.state.menu.as_ref().unwrap();
+    let body: String = menu
+        .body
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        body.contains("1 protected file(s) inside go with it"),
+        "{body}"
+    );
+    assert!(body.contains("release-public.pem"), "{body}");
+}
+
+/// Several folders with protected files never offer the delete on its own.
+#[test]
+fn several_folders_with_protected_files_do_not_offer_it() {
+    let (mut app, _rx) = test_app();
+    let mut plan = plan_of(
+        vec![],
+        vec![
+            (b"a".to_vec(), "contains 1 protected file(s) (x), for example a/k.pem; delete this folder on its own to remove it with them".into()),
+            (b"b".to_vec(), "contains 1 protected file(s) (x), for example b/k.pem; delete this folder on its own to remove it with them".into()),
+        ],
+        vec![],
+    );
+    plan.alone = vec![1, 2];
+    plan.requested = vec![1, 2];
+    app.confirm_delete(plan, vec![1, 2]);
+    if let Some(menu) = app.state.menu.as_ref() {
+        assert!(
+            menu.choices
+                .iter()
+                .all(|c| !c.label.starts_with("Delete it with"))
+        );
+    }
 }
 
 #[test]

@@ -91,6 +91,8 @@ pub const ALWAYS_SENSITIVE: [&str; 14] = [
 /// protected folders. Checked like the key suffixes, so package trees inside caches may hold them.
 /// Why `hard_protection` refuses a file named in `project_secret`.
 pub const SECRET_FILE: &str = "credential or key file";
+/// Why `hard_protection` refuses a file by its database, disk image, key or download suffix.
+pub const DATA_FILE: &str = "database, disk image, credential or active download";
 
 /// Env files, tokens and key stores by folded name. Never deletable alone or from an ordinary
 /// folder, but part of a project folder that is deleted whole once it is old.
@@ -702,7 +704,7 @@ pub fn hard_protection(root: &Path, entry: &Entry) -> Option<String> {
     .iter()
     .any(|suffix| name.ends_with(suffix))
     {
-        return Some("database, disk image, credential or active download".into());
+        return Some(DATA_FILE.into());
     }
     None
 }

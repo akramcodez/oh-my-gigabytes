@@ -452,12 +452,20 @@ impl Index {
             outcome.reason = Some("nothing has waited the whole period unchanged".into());
             return Ok(outcome);
         }
-        let (scan, items, denied, _) = self.classify(&due, home, !settings.include_risky)?;
-        outcome.skipped += denied.len();
-        if items.is_empty() {
+        let review = self.classify(&due, home, !settings.include_risky)?;
+        outcome.skipped += review.denied.len();
+        if review.items.is_empty() {
             return Ok(outcome);
         }
-        let plan = self.issue(scan, items, vec![], vec![], due)?;
+        let plan = self.issue(
+            super::Review {
+                denied: vec![],
+                keepable: vec![],
+                alone: vec![],
+                ..review
+            },
+            due,
+        )?;
         let stop = AtomicBool::new(false);
         let finished = AtomicBool::new(false);
         let state = self.state.clone();

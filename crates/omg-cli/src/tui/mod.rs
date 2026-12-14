@@ -79,6 +79,23 @@ pub fn delete_available() -> bool {
 const DISK_REFRESH: Duration = Duration::from_secs(2);
 
 /// Why a delete freed less than the index expected, when that is what happened.
+/// Why items of a delete were skipped, for the status line. Folders refused only for the key,
+/// credential or database files inside them say how to remove them anyway.
+pub(crate) fn skipped_note(skipped: &[&(Vec<u8>, String)]) -> String {
+    match skipped {
+        [] => String::new(),
+        [(_, reason)] => format!(" · 1 skipped: {reason}"),
+        many if many.iter().all(|(_, reason)| reason.contains(ALONE_HINT)) => format!(
+            " · {} skipped: they hold key, credential or database files; delete each folder on its own to remove it with them",
+            many.len()
+        ),
+        many => format!(" · {} skipped, for example: {}", many.len(), many[0].1),
+    }
+}
+
+/// The end of the reason `prepare_delete` gives a folder that can be deleted on its own.
+const ALONE_HINT: &str = "delete this folder on its own";
+
 pub(crate) fn space_note(estimated: u64, observed: Option<i64>) -> &'static str {
     match observed {
         Some(change)
@@ -207,6 +224,13 @@ pub enum Action {
     /// in them except the protected items (shown for confirmation again).
     PrepareKeeping {
         ids: Vec<i64>,
+        undo: Vec<i64>,
+        discard: String,
+    },
+    /// Replace a plan that refused one folder for the key, credential or database files inside it
+    /// with one that deletes the folder together with them (shown for confirmation again).
+    PrepareAlone {
+        id: i64,
         undo: Vec<i64>,
         discard: String,
     },
@@ -639,7 +663,16 @@ impl App {
             .partition(|(_, reason)| reason.starts_with("kept:"));
         // Folders that hold protected items cannot go whole; say that instead of "1 item".
         let whole_refused = plan.items.is_empty() && !plan.keepable.is_empty();
-        let mut body = vec![if whole_refused {
+        let alone = (plan.items.is_empty() && plan.requested.len() <= 1)
+            .then(|| plan.alone.first().copied())
+            .flatten();
+        let mut body = vec![if alone.is_some() {
+            (
+                "holds key, credential or database files; a bigger delete never takes them"
+                    .to_string(),
+                Tone::Warn,
+            )
+        } else if whole_refused {
             ("has protected items inside".to_string(), Tone::Warn)
         } else {
             (
@@ -670,6 +703,27 @@ impl App {
         if let Some(warning) = plan.items.iter().find_map(|i| i.warning.clone()) {
             body.push((format!("⚠ {warning}"), Tone::Warn));
         }
+        if plan.with_protected {
+            body.push((
+                format!(
+                    "⚠ these {} protected file(s) inside go with it:",
+                    plan.protected.len()
+                ),
+                Tone::Warn,
+            ));
+            for path in plan.protected.iter().take(6) {
+                body.push((
+                    format!("  {}", s.shorten_home(&s.absolute(path))),
+                    Tone::Warn,
+                ));
+            }
+            if plan.protected.len() > 6 {
+                body.push((
+                    format!("  … and {} more", plan.protected.len() - 6),
+                    Tone::Warn,
+                ));
+            }
+        }
         for (path, reason) in skipped.iter().take(4) {
             body.push((
                 format!("skipped {}: {reason}", theme::clean(path)),
@@ -695,6 +749,16 @@ impl App {
             },
             tone: Tone::Normal,
         }];
+        let with_protected = alone.map(|id| Choice {
+            label: "Delete it with the protected files…".into(),
+            key: None,
+            action: Action::PrepareAlone {
+                id,
+                undo: undo.clone(),
+                discard: plan.fingerprint.clone(),
+            },
+            tone: Tone::Danger,
+        });
         let keep = (!plan.keepable.is_empty()).then(|| Choice {
             label: "Delete all but protected…".into(),
             key: None,
@@ -718,8 +782,11 @@ impl App {
             });
         }
         choices.extend(keep);
+        choices.extend(with_protected);
         self.state.menu = Some(Menu {
-            title: if whole_refused {
+            title: if alone.is_some() {
+                "Protected files inside".into()
+            } else if whole_refused {
                 "Cannot delete this whole".into()
             } else {
                 "Are you sure?".into()
@@ -739,6 +806,7 @@ impl App {
                 | Action::EmptyTrash
                 | Action::Confirm(_)
                 | Action::PrepareKeeping { .. }
+                | Action::PrepareAlone { .. }
                 | Action::DockerCheck
                 | Action::DockerConfirm(_)
                 | Action::AutoDelete
@@ -918,6 +986,10 @@ impl App {
                     Request::PrepareDeleteKeeping { ids, undo },
                     Some("Checking"),
                 );
+            }
+            Action::PrepareAlone { id, undo, discard } => {
+                self.request(Request::DiscardPlan(discard), None);
+                self.request(Request::PrepareDeleteAlone { id, undo }, Some("Checking"));
             }
             Action::ToggleAutoTrash => {
                 let on = !self.state.summary.as_ref().is_some_and(|x| x.auto_trash);
@@ -1357,11 +1429,7 @@ impl App {
                     } else {
                         format!(" · kept {} protected item(s) in place", kept.len())
                     },
-                    if skipped.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" · {} skipped: {}", skipped.len(), skipped[0].1)
-                    },
+                    skipped_note(&skipped),
                     if s.wsl {
                         " · WSL: compact the disk (see ?)"
                     } else {

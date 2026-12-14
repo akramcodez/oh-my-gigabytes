@@ -706,6 +706,25 @@ async function review(body) {
       }
       continue;
     }
+    if (plan.alone) {
+      const choice = await dialog((done) => [
+        h("h3", {}, "Protected files inside"),
+        h("p", {}, "This folder holds key, credential or database files, so a bigger delete never takes it. If you no longer need them, you can delete the folder with them."),
+        list(plan.skipped.slice(0, 1).map((s) => [s.path, ""])),
+        h("p", { class: "warnline" }, plan.skipped[0].why),
+        h("div", { class: "buttons" },
+          button("Cancel", () => done(null), "ghost"),
+          button("Delete it with the protected files…", () => done("alone"), "danger")),
+      ]);
+      if (choice !== "alone") return cancel(plan);
+      try {
+        plan = await api("/api/delete/alone", { fingerprint: plan.fingerprint });
+      } catch (error) {
+        toast(error.message, true);
+        return refresh();
+      }
+      continue;
+    }
     if (!plan.count) {
       toast(plan.skipped.length ? `Nothing to delete: ${plan.skipped[0].why}` : "Nothing to delete.", true);
       return cancel(plan, true);
@@ -717,6 +736,8 @@ async function review(body) {
       list(plan.items.slice(0, 50).map((i) => [i.path, i.size])),
       plan.items.some((i) => i.warning) ? h("p", { class: "warnline" }, plan.items.find((i) => i.warning).warning) : null,
       plan.kept ? h("p", {}, `Keeps ${plan.kept} protected item(s), e.g. ${plan.kept_example}`) : null,
+      plan.with_protected ? h("p", { class: "warnline" }, `These ${plan.protected_count} protected file(s) inside go with it:`) : null,
+      plan.with_protected ? list(plan.protected.map((p) => [p, ""])) : null,
       plan.skipped.length ? h("p", { class: "warnline" }, `${plan.skipped.length} skipped: ${plan.skipped[0].why}`) : null,
       h("div", { class: "buttons" },
         button("Cancel", () => done(false), "ghost"),

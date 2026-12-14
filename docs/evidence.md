@@ -2,6 +2,18 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## A folder with key or database files deleted on its own (2026-12-13)
+
+Deleting `~/omg-release/beta2` reported "Deleted 0 item(s)" with "1 skipped: contains a protected item (.../release-public.pem)". The review only looked for protected folder names, so the plan looked deletable and the delete then refused the key file inside. Now:
+
+- The review (`Index::protected_inside`) finds every protected entry inside a plain folder or old project before anything runs, and refuses it up front with the reason.
+- When the only protected entries are files protected by name (`policy::SECRET_FILE`, `policy::DATA_FILE`), the reason says to delete the folder on its own, and the item is listed in `DeletePlan::alone` (new JSON fields `alone`, `with_protected`, `protected`; the browser's plan also has `protected_count`).
+- Chosen alone, the terminal interface offers "Delete it with the protected files…" and the browser `POST /api/delete/alone`. Both call `Index::prepare_delete_alone`, whose plan lists the protected files before the last question and deletes with `Kind::Alone` (owner decision D18 in [safety.md](safety.md)). Plans with more items, `omg clean` and auto delete never get it.
+- The "Deleted" message in both interfaces says why items were skipped and, for these folders, to delete each on its own (`tui::skipped_note`).
+- Links and special files inside a folder are not counted as protected items by the review, as the delete removes them without following them.
+
+Verified on macOS 27 (APFS, Apple silicon): `a_folder_with_key_or_database_files_is_refused_up_front_and_deletable_on_its_own`, `folders_with_protected_files_selected_together_are_all_kept`, `other_protected_items_inside_still_refuse_a_folder_on_its_own` and the updated `copilot_cursor_and_gemini_sessions_come_from_store_rules` (`tests/cleanup.rs`, 77 passed), the interface tests `a_folder_with_protected_files_offers_a_delete_on_its_own_and_lists_them`, `several_folders_with_protected_files_do_not_offer_it` and `skipped_items_say_why_and_how_to_delete_them`, `cargo fmt`, `cargo clippy` (both builds), `cargo test --workspace` in both builds with `OMG_REQUIRE_DISK_IMAGES=1`, the PTY tests and `release.test.js` (22 passed). In `omg web` on a private copy of the folder: "Delete all" with a second item deleted that item and showed the reason for beta2; beta2 alone showed "Protected files inside", then the plan listing `signed/release-public.pem`, and was deleted. Not checked: Linux and Windows (CI only).
+
 ## Update from Options (2026-12-13)
 
 Owner decision D19 in `docs/safety.md`. `crates/omg-cli/src/update.rs` runs `npm view oh-my-gigabytes@latest version` and `npm root -g` on a background thread when `OMG_NPM_ROOT` is set (the npm launcher now sets it), and `npm install -g oh-my-gigabytes@<version>` when the user chooses Update; npm runs with a 600 s timeout, 64 KiB of output kept, and its update notifier, fund and audit messages off. The install is checked by reading the new version from the package's `package.json`. The terminal interface shows the note in the status line and the Options menu (first choice "Update to X"); `omg web` serves `GET`/`POST /api/update` behind the same session token, `Origin` and `Host` checks, and Options gets an Update row with a dot on the Options button.

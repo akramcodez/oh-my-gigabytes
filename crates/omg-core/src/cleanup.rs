@@ -78,10 +78,24 @@ fn fingerprint_of(
     items: &[Marked],
     denied: &[(Vec<u8>, String)],
     created: i64,
+    with_protected: bool,
 ) -> Result<String> {
-    Ok(crate::catalog::digest(&serde_json::to_vec(&(
-        scan, items, denied, created,
-    ))?))
+    Ok(crate::catalog::digest(&if with_protected {
+        serde_json::to_vec(&(scan, items, denied, created, "with-protected"))?
+    } else {
+        serde_json::to_vec(&(scan, items, denied, created))?
+    }))
+}
+
+/// What a review of OMG Trash items found: items deletable whole, refusals, cache folders that can
+/// be deleted around their protected items, and ordinary folders that can be deleted on their own
+/// with the key, credential or database files inside them.
+struct Review {
+    scan: i64,
+    items: Vec<Marked>,
+    denied: Vec<(Vec<u8>, String)>,
+    keepable: Vec<i64>,
+    alone: Vec<i64>,
 }
 
 /// Consume an issued plan. It is accepted once, only as issued by this session, and only while
@@ -157,6 +171,17 @@ pub struct DeletePlan {
     /// from the same selection.
     #[serde(default)]
     pub requested: Vec<i64>,
+    /// Ids of ordinary folders refused only because key, credential or database files are inside.
+    /// Each can be deleted on its own, with those files, through `prepare_delete_alone`. They are
+    /// listed in `denied`.
+    #[serde(default)]
+    pub alone: Vec<i64>,
+    /// A plan from `prepare_delete_alone`: its one folder goes with the protected files listed in
+    /// `protected`.
+    #[serde(default)]
+    pub with_protected: bool,
+    #[serde(default)]
+    pub protected: Vec<Vec<u8>>,
 }
 
 /// Finding categories whose owner can recreate them or does not need them: scans suggest them and
@@ -271,6 +296,10 @@ pub enum Kind {
     /// A project folder outside Git untouched for `policy::STALE_DAYS`: its env files and keys
     /// (`policy::project_secret`) go with it, anything else protected still blocks it.
     StaleProject,
+    /// An ordinary folder the user deletes on its own after seeing the key, credential and
+    /// database files inside (owner decision D18): those go with it, anything else protected
+    /// still blocks it.
+    Alone,
 }
 
 /// Files whose presence makes a folder a project's root.
@@ -314,6 +343,8 @@ fn blocks(kind: Kind, root: &Path, entry: &Entry) -> Option<String> {
         Kind::StaleProject => {
             policy::hard_protection(root, entry).filter(|reason| reason != policy::SECRET_FILE)
         }
+        Kind::Alone => policy::hard_protection(root, entry)
+            .filter(|reason| reason != policy::SECRET_FILE && reason != policy::DATA_FILE),
         Kind::Cache | Kind::StaleRepo => None,
     }
 }
@@ -884,8 +915,8 @@ impl Index {
             .filter(|m| wanted.contains(&m.path.as_slice()))
             .map(|m| m.id)
             .collect();
-        let (scan, items, denied, keepable) = self.classify(&ids, home, true)?;
-        let plan = self.issue(scan, items, denied, keepable, ids)?;
+        let review = self.classify(&ids, home, true)?;
+        let plan = self.issue(review, ids)?;
         if plan.items.is_empty() {
             return Ok((plan, DeleteReport::default()));
         }
@@ -1085,19 +1116,58 @@ impl Index {
     /// Freeze the exact set to delete and issue it to this session. The interface shows it and must
     /// pass the same plan back. The issued copy is the only one `delete_permanently` will accept.
     pub fn prepare_delete(&mut self, ids: &[i64], home: &Path) -> Result<DeletePlan> {
-        let (scan, items, denied, keepable) = self.classify(ids, home, false)?;
-        self.issue(scan, items, denied, keepable, ids.to_vec())
+        let review = self.classify(ids, home, false)?;
+        self.issue(review, ids.to_vec())
+    }
+    /// Plan the deletion of one ordinary folder together with the key, credential and database
+    /// files inside it, which `prepare_delete` refuses (owner decision D18). Only for one folder the
+    /// user picked in the interface, after a confirmation that lists those files: never scripted
+    /// plans or auto delete. Everything else protected inside still refuses it, and the deletion
+    /// checks the folder again.
+    pub fn prepare_delete_alone(&mut self, id: i64, home: &Path) -> Result<DeletePlan> {
+        let review = self.classify(&[id], home, false)?;
+        if !review.alone.contains(&id) {
+            match review.denied.first() {
+                Some((_, reason)) => bail!("{reason}"),
+                None => bail!("nothing protected is inside; delete it the usual way"),
+            }
+        }
+        let item = self
+            .marked()?
+            .into_iter()
+            .find(|m| m.id == id)
+            .ok_or_else(|| anyhow::anyhow!("item {id} is no longer in OMG Trash"))?;
+        let Some(entry) = self.entry(&item.path)? else {
+            bail!("no longer in the index");
+        };
+        let verdict = self.verdict_for(&entry, home)?;
+        let warning = match verdict.gate {
+            Gate::Denied(reason) => bail!("{reason}"),
+            Gate::Warn(text) => Some(text),
+            Gate::Allowed => None,
+        };
+        let root = self.scope()?.1;
+        let protected = self
+            .protected_inside(review.scan, &root, &entry.path, verdict.kind)?
+            .0
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect();
+        let items = vec![Marked { warning, ..item }];
+        self.issue_plan(
+            review.scan,
+            items,
+            vec![],
+            vec![],
+            vec![id],
+            vec![],
+            protected,
+        )
     }
     /// What `prepare_delete` would plan: items deletable whole, refusals, and cache folders that
     /// can only be deleted around the protected items inside them. A scripted plan never takes a
     /// whole project or application data.
-    #[allow(clippy::type_complexity)]
-    fn classify(
-        &self,
-        ids: &[i64],
-        home: &Path,
-        scripted: bool,
-    ) -> Result<(i64, Vec<Marked>, Vec<(Vec<u8>, String)>, Vec<i64>)> {
+    fn classify(&self, ids: &[i64], home: &Path, scripted: bool) -> Result<Review> {
         if ids.is_empty() || ids.len() > 10_000 {
             bail!("select 1–10000 items in OMG Trash to delete");
         }
@@ -1109,6 +1179,7 @@ impl Index {
         let mut items: Vec<Marked> = Vec::new();
         let mut denied = Vec::new();
         let mut keepable: Vec<i64> = Vec::new();
+        let mut alone: Vec<i64> = Vec::new();
         for id in ids {
             let Some(item) = all.iter().find(|m| m.id == *id) else {
                 bail!("item {id} is no longer in OMG Trash");
@@ -1170,6 +1241,44 @@ impl Index {
                         }
                         continue;
                     }
+                    // Other protected files inside an ordinary folder also stop the deletion; find
+                    // them now so the review says so instead of the deletion skipping it.
+                    let (protected, blocked) = if entry.kind == "directory" {
+                        self.protected_inside(scan, &root, &entry.path, verdict.kind)?
+                    } else {
+                        (vec![], false)
+                    };
+                    if let Some((first, reason)) = protected.first() {
+                        let blocker = protected.last().filter(|_| blocked);
+                        match blocker {
+                            None if !scripted => {
+                                alone.push(item.id);
+                                let count = if protected.len() >= PROTECTED_LIMIT {
+                                    format!("{PROTECTED_LIMIT}+")
+                                } else {
+                                    protected.len().to_string()
+                                };
+                                denied.push((
+                                    item.path.clone(),
+                                    format!(
+                                        "contains {count} protected file(s) ({reason}), for example {}; delete this folder on its own to remove it with them",
+                                        printable(first)
+                                    ),
+                                ));
+                            }
+                            _ => {
+                                let (path, reason) = blocker.unwrap_or(&protected[0]);
+                                denied.push((
+                                    item.path.clone(),
+                                    format!(
+                                        "contains a protected item ({}): {reason}",
+                                        printable(path)
+                                    ),
+                                ));
+                            }
+                        }
+                        continue;
+                    }
                     items.push(Marked {
                         warning,
                         ..item.clone()
@@ -1178,24 +1287,45 @@ impl Index {
                 None => denied.push((item.path.clone(), "no longer in the index".into())),
             }
         }
-        Ok((scan, items, denied, keepable))
+        Ok(Review {
+            scan,
+            items,
+            denied,
+            keepable,
+            alone,
+        })
     }
     /// Freeze `items` and `denied` as a plan and issue it to this session. Only bytes the plan would
     /// free are estimated: a hard link whose other name survives is not counted.
-    fn issue(
+    fn issue(&mut self, review: Review, requested: Vec<i64>) -> Result<DeletePlan> {
+        let Review {
+            scan,
+            items,
+            denied,
+            keepable,
+            alone,
+        } = review;
+        self.issue_plan(scan, items, denied, keepable, requested, alone, vec![])
+    }
+    /// `issue`; a non-empty `protected` makes it a plan from `prepare_delete_alone`.
+    #[allow(clippy::too_many_arguments)]
+    fn issue_plan(
         &mut self,
         scan: i64,
         items: Vec<Marked>,
         denied: Vec<(Vec<u8>, String)>,
         keepable: Vec<i64>,
         requested: Vec<i64>,
+        alone: Vec<i64>,
+        protected: Vec<Vec<u8>>,
     ) -> Result<DeletePlan> {
         let mut estimated = 0;
         for item in &items {
             estimated += self.freed(scan, &item.path)?.allocated;
         }
         let created = now();
-        let fingerprint = fingerprint_of(scan, &items, &denied, created)?;
+        let with_protected = !protected.is_empty();
+        let fingerprint = fingerprint_of(scan, &items, &denied, created, with_protected)?;
         let plan = DeletePlan {
             fingerprint: fingerprint.clone(),
             items,
@@ -1204,6 +1334,9 @@ impl Index {
             created,
             keepable,
             requested,
+            alone,
+            with_protected,
+            protected,
         };
         self.issued
             .retain(|_, (_, held)| now() - held.created <= PLAN_TTL);
@@ -1241,6 +1374,47 @@ impl Index {
             .filter(|hit| policy::sensitive_path(hit))
             .collect())
     }
+    /// Entries strictly inside the directory `path` that stop deleting it as `kind` (by
+    /// `hard_protection`, as the deletion checks them), at most `PROTECTED_LIMIT`. One that still
+    /// stops a deletion on its own (`Kind::Alone`) ends the list and makes the flag true.
+    #[allow(clippy::type_complexity)]
+    fn protected_inside(
+        &self,
+        scan: i64,
+        root: &Path,
+        path: &[u8],
+        kind: Kind,
+    ) -> Result<(Vec<(Vec<u8>, String)>, bool)> {
+        if !matches!(kind, Kind::Plain | Kind::StaleProject) {
+            return Ok((vec![], false));
+        }
+        let (prefix, upper) = descendants(path);
+        let mut statement = self.db.prepare(
+            "SELECT CAST(parent||name AS BLOB) AS path,parent,kind,identity,apparent,allocated,links,modified_ns,changed_ns,excluded FROM entries WHERE scan_id=?1 AND parent>=?2 AND parent<?3 AND (parent=?2 OR parent>?4)",
+        )?;
+        let mut rows = statement.query(params![scan, path, upper, prefix])?;
+        let mut found = Vec::new();
+        while let Some(row) = rows.next()? {
+            let mut entry = crate::index::row_entry(row)?;
+            // As the deletion checks them: links and special files are removed, never followed.
+            if entry.kind == "symlink" || entry.kind == "special" {
+                entry.kind = "file".into();
+                entry.excluded = None;
+            }
+            let Some(reason) = blocks(kind, root, &entry) else {
+                continue;
+            };
+            let fatal = blocks(Kind::Alone, root, &entry).is_some();
+            found.push((entry.path, reason));
+            if fatal {
+                return Ok((found, true));
+            }
+            if found.len() >= PROTECTED_LIMIT {
+                break;
+            }
+        }
+        Ok((found, false))
+    }
     /// What the index lists directly inside the directory `parent`.
     fn children_entries(&self, scan: i64, parent: &[u8]) -> Result<Vec<Entry>> {
         let mut statement = self.db.prepare(
@@ -1262,7 +1436,13 @@ impl Index {
         ids: &[i64],
         home: &Path,
     ) -> Result<DeletePlan> {
-        let (scan, mut items, mut denied, keepable) = self.classify(ids, home, false)?;
+        let Review {
+            scan,
+            mut items,
+            mut denied,
+            keepable,
+            alone,
+        } = self.classify(ids, home, false)?;
         if keepable.len() > 100 {
             bail!("select at most 100 folders with protected items inside");
         }
@@ -1403,7 +1583,7 @@ impl Index {
             let name = printable(path.rsplit(|b| *b == b'/').next().unwrap_or(&path));
             denied.push((path, format!("kept: protected name ({name})")));
         }
-        self.issue(scan, items, denied, vec![], ids.to_vec())
+        self.issue_plan(scan, items, denied, vec![], ids.to_vec(), alone, vec![])
     }
     /// Permanently delete the items of a confirmed plan. `confirmed` must be the fingerprint the
     /// user saw; every target is revalidated again here and skipped if anything changed.
@@ -1478,6 +1658,13 @@ impl Index {
                             self.record_target(operation, item.id, "skipped", &reason)?;
                             report.skipped.push((item.path.clone(), reason));
                             continue;
+                        }
+                        // Only the one folder of a plan from `prepare_delete_alone`.
+                        v if plan.with_protected
+                            && plan.items.len() == 1
+                            && matches!(v.kind, Kind::Plain | Kind::StaleProject) =>
+                        {
+                            Kind::Alone
                         }
                         v => v.kind,
                     },
@@ -2409,7 +2596,7 @@ mod tests {
 
     fn issue(issued: &mut IssuedPlans, created: i64, items: Vec<Marked>) -> DeletePlan {
         let denied = Vec::new();
-        let fingerprint = fingerprint_of(7, &items, &denied, created).unwrap();
+        let fingerprint = fingerprint_of(7, &items, &denied, created, false).unwrap();
         let plan = DeletePlan {
             fingerprint: fingerprint.clone(),
             items,
@@ -2418,6 +2605,9 @@ mod tests {
             created,
             keepable: vec![],
             requested: vec![],
+            alone: vec![],
+            with_protected: false,
+            protected: vec![],
         };
         issued.insert(fingerprint, (7, plan.clone()));
         plan
