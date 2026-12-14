@@ -1294,7 +1294,7 @@ fn help(theme: &Theme, wsl: bool) -> Lines {
         row("p i o t", "preview · show in file manager · tier filter"),
         Line::from(""),
         Line::from(Span::styled(
-            "  Never deleted: .git, credentials, databases, disk images, outside home.",
+            "  Never deleted: .git, .ssh, outside home. Keys and databases only with their folder, alone.",
             theme.dim(),
         )),
     ]);

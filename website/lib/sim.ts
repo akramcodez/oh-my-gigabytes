@@ -1632,7 +1632,7 @@ function help(): Line[] {
     row("r  R", "scan  ·  full rescan        esc stops a scan"),
     row("p i o t", "preview · show in file manager · tier filter"),
     [],
-    [s("  Protected forever: .git, credentials, databases, disk images, anything outside your home.", "dim")],
+    [s("  Never deleted: .git, .ssh, anything outside your home. Keys and databases only with their folder, alone.", "dim")],
   ];
 }
 
