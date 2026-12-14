@@ -19,7 +19,7 @@
 - **Finds developer clutter:** package caches, build output, old toolchains and IDE versions, AI tool sessions, models, Docker leftovers and large files.
 - **Explains every finding:** what it is, why it can go, and when it last changed.
 - **You decide:** suggestions go to OMG Trash, a saved list. Nothing is deleted until you confirm.
-- **Safe by default:** home folder only; keys, credentials, databases, `.git` and active repositories are never deleted.
+- **Safe by default:** home folder only; `.git`, `.ssh` and active repositories are never deleted, and key or database files never go in a bulk delete.
 - **Fast and local:** a Rust scanner reads names, sizes and times, never file contents.
 
 ## Quick start
@@ -70,7 +70,8 @@ When a newer release is on npm, Options (`m` in the terminal, the Options button
 
 - `d` deletes the selected item and `D` everything in OMG Trash, after a confirmation that shows the exact paths and size. **There is no undo.**
 - omg re-checks each item right before deleting it and skips anything that changed.
-- **Never deleted:** anything outside your home folder, credentials, keys, databases, `.git`, `.ssh`, cloud-synced folders, active Git repositories and VM disks.
+- **Never deleted:** anything outside your home folder, `.git`, `.ssh` and other credential folders, cloud-synced folders, active Git repositories and VM disks.
+- **Key, credential and database files** are skipped by every bigger delete. The folder holding them can go only on its own, after a second confirmation that lists them.
 - **Auto delete** is off by default. Turn it on from the options menu (`m`) or with `omg auto-delete on --every 7`; it deletes only what stayed unchanged in OMG Trash for that long.
 
 ## Platforms

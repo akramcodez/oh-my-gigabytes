@@ -141,6 +141,7 @@ T=$(mktemp -d /private/tmp/omg-home.XXXXXX)
 mkdir -p "$T/stuff" "$T/Desktop" "$T/Tools/Thing.app/Contents"
 echo a > "$T/stuff/remove-me.txt"; echo b > "$T/stuff/keep-me.txt"; echo c > "$T/Desktop/note.txt"
 echo d > "$T/locked.txt"; chflags uchg "$T/locked.txt"; echo e > "$T/Tools/Thing.app/Contents/x"
+mkdir -p "$T/keys"; echo k > "$T/keys/server.pem"; echo f > "$T/keys/notes.txt"
 HOME="$T" "$OMG" --state-dir "$S" scan --root "$T"
 HOME="$T" "$OMG" --state-dir "$S"
 ```
@@ -150,6 +151,7 @@ HOME="$T" "$OMG" --state-dir "$S"
 - [ ] `d` on `Desktop/note.txt` warns about iCloud before you confirm.
 - [ ] `d` on `locked.txt`, on `Tools/Thing.app` and on `Desktop` itself removes nothing and says why.
 - [ ] If you use iCloud with "Optimise Mac Storage": a cloud-only file in Desktop or Documents is refused and keeps its cloud icon. Use your real `HOME` and a real scan for this one, press `d` only on that file, and answer the question only if it offers no "Yes".
+- [ ] `d` on `keys` alone offers "Delete it with the protected files…", lists `server.pem`, and after the second "Yes" the folder is gone. With `keys` and another item in OMG Trash, `D` deletes the other item and says why `keys` was skipped.
 - [ ] Clean up: `chflags nouchg "$T/locked.txt"; rm -rf "$T"`
 
 ## 9. The binary CI builds for the release, installed like a user would
@@ -184,6 +186,7 @@ The throwaway key is only for this test; it is not the release key and must not 
 - [ ] `sign-release.js` verifies the attestation and signs without errors; the macOS manifest says `cleanup: development-unqualified`.
 - [ ] The installed `omg` runs from the npm prefix (the path has a space on purpose), `doctor` says `permanent delete: development-unqualified`, and the scan works.
 - [ ] `xattr -l` on the installed binary shows no `com.apple.quarantine`, and macOS showed no "cannot be verified" dialog.
+- [ ] Start the installed `omg` (terminal and `omg web`) while 0.3.0 is npm's latest: no update message, no Update choice in Options, no dot on the Options button.
 - [x] Change one byte of the installed binary (`printf x >> ".../artifact/omg"`) and run `omg --version` again: it must refuse with "Binary integrity verification failed". Then remove the test folder: `cd ~ && rm -rf "$W"`.
 
 Known and expected: a binary downloaded **in a browser** is quarantined and, because omg is not notarized, macOS blocks it with "Apple could not verify…" until it is allowed in System Settings. The npm install path above is not affected.

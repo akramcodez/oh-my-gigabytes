@@ -210,8 +210,8 @@ const COMMANDS: [string, string][] = [
 
 const NEVER = [
   "Anything outside your home folder",
-  "Credentials, keys and .ssh",
-  "Databases and disk images",
+  ".ssh, .gnupg, .aws and other credential folders",
+  "Key, credential, database and disk image files in a bulk delete (their folder can go on its own, after a second confirmation that lists them)",
   ".git folders and active Git repositories",
   "Cloud-synced folders",
   "Container and VM disks (.colima, Docker Desktop)",
