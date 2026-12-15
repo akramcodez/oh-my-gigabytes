@@ -241,6 +241,24 @@ Same Mac, macOS 27.2.1. Commit `04ea4ba`, `Release build` run 46226107664, signe
 
 Not done: the hands-on items of [mac-final-check.md](mac-final-check.md) (Full Disk Access, iCloud placeholders, an external drive, other terminal apps), turning auto delete on with the real launchd, and the interface by hand.
 
+## Final check of the 0.3.0 release build (2026-12-14 and 2026-12-15)
+
+Same Mac, macOS 27.2.1. Commit `ed2b00f`, `Release build` run 49215568536, signed with the production key (`sign-release.js --publishable`, fingerprint `01deacfe...9adc0`). Every step used a private state folder; deletes ran only in a throwaway `HOME`.
+
+| Step | Result |
+| --- | --- |
+| Signed output | Pass: all 9 packages match `SHA256SUMS`; `verify-release.js` verifies all four targets; `--version` prints `omg 0.3.0`; `doctor` and the manifest say `cleanup: development-unqualified`; no `com.apple.quarantine` on the installed binary. |
+| Tamper | Pass: with one byte added to the binary, the launcher refuses with "Binary integrity verification failed". |
+| Refusals | Pass: `/`, `/tmp`, a state folder with mode 755 and `start`. |
+| Delete through the interface | Pass: Cancel keeps the file and "Yes" removes only it; a Desktop file warns about iCloud; a locked file, an app bundle and `Desktop` are refused when added to OMG Trash; delete all skips a folder holding `server.pem`, and that folder alone goes after a second confirmation that lists the file. |
+| Home scan without Full Disk Access | Pass: 885,748 entries in 9.4 s, 445 folders unreadable, published only with `--accept-gaps`. Desktop, Documents and Downloads were readable in this run, so their unreadable case was not tested. |
+| exFAT and FAT32 | Pass on 64 MB disk images (not a real drive): totals within 4 KB of `du`. |
+| Interface | Pass in a pseudo-terminal (no terminal app): the five views, Browse in and back, help, Options, rescan, resize, `q` and Ctrl-C restore the terminal. |
+| `Install smoke test` | Pass: run 49249144894, `source=release`, draft `v0.3.0`, the fingerprint and `previous_tag=v0.2.1`, all eight jobs. |
+| Registry install | Pass: after publishing, `npm install -g oh-my-gigabytes@latest` runs `omg 0.3.0`, a scan completes, and neither the screen nor Options offers an update. |
+
+Not done: Full Disk Access, an iCloud placeholder, a real external drive, a real terminal app, `qualify-delete.py` with the signed binary, `omg web` from the registry install, and auto delete with the real launchd.
+
 ## Gates not passed
 
 No macOS older than 15, only one real Mac (Apple silicon, macOS 26 and 27), no Intel Mac, no iCloud placeholder inside a scanned folder, no Time Machine behaviour, no real USB drive or SMB share, no second terminal app, and no Apple notarization or code-signing identity. Full Disk Access and the CI-built package signed with the production key were checked on 2026-11-21. Auto delete (D16, [evidence.md](evidence.md)) has passed its tests on one Mac, but its launchd agent has not run after a real login, and its notification and battery check have not been seen on real hardware.
