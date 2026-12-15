@@ -121,7 +121,7 @@ const TREE: Record<string, Node> = {
   "~/.nvm/versions/node/v18.20.4": { size: m(96.2), files: 6_010, dir: true },
   "~/.nvm/versions/node/v22.21.1": { size: m(102.7), files: 6_240, dir: true },
   "~/code/old-fork": { size: g(1.84), files: 22_410, dir: true },
-  "~/Downloads/Docker.dmg": { size: m(498.6), files: 1, dir: false },
+  "~/Downloads/android-studio.pkg": { size: m(498.6), files: 1, dir: false },
   "~/.codex": { size: m(201.3), files: 1_904, dir: true },
   "~/.codex/sessions": { size: m(199.8), files: 1_880, dir: true },
   "~/.codex/sessions/2026": { size: m(199.8), files: 1_880, dir: true },
@@ -148,9 +148,9 @@ const FINDINGS: Finding[] = [
   },
   {
     path: "~/.ollama/models", size: g(7.4), tier: "info", category: "ml_models",
-    rule: "Ollama models", reason: "downloaded models; listed for you, never suggested", changed: "34d ago",
+    rule: "Ollama models", reason: "downloaded models; check which ones you still use", changed: "34d ago",
     evidence: "directory ~/.ollama/models", effects: "models must be downloaded again",
-    regen: "ollama pull", warnings: "file times cannot tell when a model was last used", suggest: false,
+    regen: "ollama pull", warnings: "file times cannot tell when a model was last used", suggest: true,
   },
   {
     path: "~/code/game/target", size: g(4.31), tier: "review", category: "build_artifacts",
@@ -165,10 +165,10 @@ const FINDINGS: Finding[] = [
     regen: "npm install", warnings: "", suggest: true,
   },
   {
-    path: "~/Movies/demo-recording.mov", size: g(2.9), tier: "info", category: "large_files",
-    rule: "Large file", reason: "a large file; size alone is not a reason to delete it", changed: "88d ago",
-    evidence: "file of 1 GiB or more", effects: "the file is gone",
-    regen: "no", warnings: "check it yourself first", suggest: false,
+    path: "~/Movies/demo-recording.mov", size: g(2.9), tier: "review", category: "old_media",
+    rule: "Old video", reason: "a video not changed for 128 days", changed: "128d ago",
+    evidence: "video of 10 MB or more, unchanged 90+ days", effects: "the file is gone",
+    regen: "no", warnings: "it may be the only copy; play it first", suggest: true,
   },
   {
     path: "~/.cargo/registry", size: g(2.14), tier: "review", category: "package_caches",
@@ -180,7 +180,7 @@ const FINDINGS: Finding[] = [
     path: "~/code/old-api/node_modules", size: g(1.27), tier: "review", category: "build_artifacts",
     rule: "Stale dependencies", reason: "dependencies of a project untouched for 94 days", changed: "94d ago",
     evidence: "node_modules beside package.json, project unchanged 30+ days", effects: "the project needs npm install before it runs",
-    regen: "npm install", warnings: "", suggest: false,
+    regen: "npm install", warnings: "", suggest: true,
   },
   {
     path: "~/Library/Logs/Homebrew", size: m(212.4), tier: "review", category: "logs_and_temp",
@@ -198,13 +198,13 @@ const FINDINGS: Finding[] = [
     path: "~/code/old-fork", size: g(1.84), tier: "review", category: "unused_clones",
     rule: "Unused Git clone", reason: "a clone untouched for 73 days with nothing that is not on its remote", changed: "73d ago",
     evidence: "every branch on the remote, no stash or local tag, every file matches Git's index", effects: "the folder is gone; clone it again to get it back",
-    regen: "git clone", warnings: "a whole repository; omg clean never takes it", suggest: false,
+    regen: "git clone", warnings: "a whole repository; omg clean never takes it", suggest: true,
   },
   {
-    path: "~/Downloads/Docker.dmg", size: m(498.6), tier: "review", category: "old_downloads",
-    rule: "Old installer", reason: "a disk image in Downloads, not opened for 52 days", changed: "52d ago",
-    evidence: "installer or disk image in ~/Downloads, 10 MB+, 30+ days old", effects: "download it again if you need it",
-    regen: "download it again", warnings: "listed for you, never suggested", suggest: false,
+    path: "~/Downloads/android-studio.pkg", size: m(498.6), tier: "review", category: "old_downloads",
+    rule: "Old installer", reason: "an installer in Downloads, unchanged for 52 days", changed: "52d ago",
+    evidence: "installer in ~/Downloads, 10 MB+, 30+ days old", effects: "download it again if you need it",
+    regen: "download it again", warnings: "", suggest: true,
   },
   {
     path: "~/.codex/sessions/2026/09", size: m(184.5), tier: "review", category: "session_history",
@@ -269,14 +269,16 @@ const DOCKER_KEPT = "Never touched: 3 volume(s) (1.80 GiB), 1 running container(
 
 const PERIODS = [1, 7, 30, 180];
 const periodName = (d: number) => (d === 1 ? "1 day" : d === 7 ? "7 days" : d === 30 ? "1 month" : "6 months");
-const risky = (path: string) => FINDINGS.find((f) => f.path === path)?.category === "unused_clones";
+const categoryOf = (path: string) => FINDINGS.find((f) => f.path === path)?.category ?? "";
+const risky = (path: string) => ["unused_clones", "ml_models", "old_downloads"].includes(categoryOf(path));
+const byHand = (path: string) => categoryOf(path) === "old_media";
 
 function daysLeft(sim: Sim, path: string): number {
   return sim.autoDel.days - (sim.day - (sim.added[path] ?? sim.day));
 }
 
 function eligible(sim: Sim, path: string): boolean {
-  return !sim.held.includes(path) && !guardOf(path) && (sim.autoDel.risky || !risky(path));
+  return !sim.held.includes(path) && !guardOf(path) && !byHand(path) && (sim.autoDel.risky || !risky(path));
 }
 
 const dueItems = (sim: Sim) => sim.trash.filter((p) => eligible(sim, p) && daysLeft(sim, p) <= 0);
@@ -291,6 +293,7 @@ function nextLine(sim: Sim): string {
 
 function standing(sim: Sim, path: string): string {
   if (sim.held.includes(path)) return "kept";
+  if (byHand(path)) return "hand";
   if (risky(path) && !sim.autoDel.risky) return "left";
   const left = daysLeft(sim, path);
   return left <= 0 ? "due" : `in ${left}`;
@@ -299,7 +302,8 @@ function standing(sim: Sim, path: string): string {
 function standingTag(sim: Sim, path: string): string {
   const st = standing(sim, path);
   if (st === "kept") return "  · kept from auto delete";
-  if (st === "left") return "  · left for you (needs the wider permission)";
+  if (st === "left") return "  · left for you";
+  if (st === "hand") return "  · delete by hand";
   if (st === "due") return "  · auto delete: next run";
   return `  · auto delete ${st} day(s)`;
 }
@@ -308,6 +312,7 @@ function standingText(sim: Sim, path: string): string {
   const st = standing(sim, path);
   if (st === "kept") return "kept: you chose to keep it out of auto delete";
   if (st === "left") return "left for you: a whole repository, application data or a toolchain, which needs --include-risky";
+  if (st === "hand") return "left for you: large files, media, copies, app data and unknown stores are never deleted automatically";
   if (st === "due") return "due: the next run deletes it, after checking it again";
   return `waiting: due ${st} day(s)`;
 }
@@ -422,11 +427,11 @@ function finishScan(sim: Sim): Sim {
           ["excluded", "312"],
           ["elapsed_ms", "14210"],
         ]),
-        ...(added ? [[s(`omg: ${added} item(s) are suggested in OMG Trash (nothing deleted; review with \`omg\`)`, "dim")]] : []),
+        ...(added ? [[s(`omg: ${added} item(s) are suggested in OMG Trash (nothing deleted; review with \`omg trash\`)`, "dim")]] : []),
       ],
     };
   }
-  const waiting = added ? ` ${added} cache folder(s) waiting in OMG Trash (press 4).` : "";
+  const waiting = added ? ` ${added} in OMG Trash (4).` : "";
   return { ...next, message: `Scan complete: ${count(ENTRIES)} entries, 0 unreadable folders.${waiting}` };
 }
 
@@ -724,8 +729,8 @@ function optionsMenu(sim: Sim): Sim {
   choices.push({ label: "Scan now", key: "r", act: "scan" });
   choices.push({
     label: sim.autoTrash
-      ? "Auto-add caches to OMG Trash on scan: ON (turn off)"
-      : "Auto-add caches to OMG Trash on scan: OFF (turn on)",
+      ? "Auto-add findings on scan: ON"
+      : "Auto-add findings on scan: OFF",
     act: "auto-trash",
   });
   choices.push({
@@ -1126,7 +1131,7 @@ export function run(sim: Sim, input: string): Sim {
           [s(`Auto delete permanently deletes items that have been in OMG Trash for ${days} day(s), in the background, without asking each time.`)],
           [s("- Only items that have not changed since they were added; changed items wait again.")],
           [s("- Every item is checked again just before deletion; protected items are never deleted.")],
-          [s(`- ${wide ? "Whole repositories, application data and toolchains are included." : "Whole repositories, application data and toolchains are left for you."}`)],
+          [s(`- ${wide ? "Whole repositories, application data, toolchains, models, SDKs and old downloads are included." : "Whole repositories, application data, toolchains, models, SDKs and old downloads are left for you."}`)],
           [s(`- ${battery ? "Runs on battery power too." : "Runs only while the computer is plugged in."}`)],
           [s("- You get a notification after each run that deletes something. Turn it off any time with `omg auto-delete off`.")],
           [s("Deleted items do not go to the system Trash and cannot be restored.", "danger")],
@@ -1568,7 +1573,7 @@ function trashView(sim: Sim, w: number, h: number): Line[] {
   const start = scrollStart(sim.cursor[3], sim.trash.length, visible);
   sim.trash.slice(start, start + visible).forEach((p, i) => {
     const sel = start + i === sim.cursor[3];
-    const tag = sim.autoDel.on ? standingTag(sim, p) : sim.auto.includes(p) ? "  · suggested by scan (you did not add this)" : "";
+    const tag = sim.autoDel.on ? standingTag(sim, p) : "";
     out.push([
       s(sel ? "❯ " : "  ", "sel"),
       s(sim.selected.includes(p) ? "◉ " : "○ ", "danger"),

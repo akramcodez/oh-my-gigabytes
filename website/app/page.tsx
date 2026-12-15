@@ -80,7 +80,7 @@ const FINDS: { title: string; tag: string; body: string; note?: string }[] = [
   {
     title: "Build output",
     tag: "build_artifacts",
-    body: "Build output and dependencies beside the project file that made them: Rust, Node and Next.js, Nuxt, SvelteKit, Gatsby, Gradle and Kotlin, Maven, sbt, Clojure, .NET, PHP, Ruby, R, Elixir, OCaml, Haskell, Swift, CocoaPods, Flutter, Zig, CMake, vcpkg, Terraform, Unity, Unreal, Godot and Python virtualenvs of any name, plus Xcode DerivedData. Also test coverage, Vite and nyc caches, Visual Studio .vs, Carthage and SwiftPM builds, a custom CARGO_TARGET_DIR and dist or build folders of monorepo packages. Each says when the project was last worked on; one touched this week is never suggested.",
+    body: "Build output and dependencies beside the project file that made them: Rust, Node and Next.js, Nuxt, SvelteKit, Gatsby, Gradle and Kotlin, Maven, sbt, Clojure, .NET, PHP, Ruby, R, Elixir, OCaml, Haskell, Swift, CocoaPods, Flutter, Zig, CMake, vcpkg, Terraform, Unity, Unreal, Godot and Python virtualenvs of any name, plus Xcode DerivedData. Also test coverage, Vite and nyc caches, Visual Studio .vs, Carthage and SwiftPM builds, a custom CARGO_TARGET_DIR and dist or build folders of monorepo packages. Each says when the project was last worked on; output of a project touched this week is suggested only from 500 MB.",
   },
   {
     title: "Unused Git clones",
@@ -101,13 +101,19 @@ const FINDS: { title: string; tag: string; body: string; note?: string }[] = [
   {
     title: "Unused app data",
     tag: "unused_apps",
-    body: "Application data folders of 1 GB or more with nothing changed for 5 months, listed only: never added to OMG Trash for you, and never one with a database or key inside.",
+    body: "Application data folders of 1 GB or more with nothing changed for 5 months, and never one with a database or key inside. Auto delete never takes them.",
     note: "settings and sign-ins go with it",
   },
   {
     title: "App and IDE caches",
     tag: "app_caches",
-    body: "App caches of 50 MB or more in ~/Library/Caches, JetBrains IDE caches, iOS device support files and Simulator caches.",
+    body: "App caches of 50 MB or more in ~/Library/Caches, named cache folders inside application data, JetBrains IDE caches, iOS device support files and Simulator caches.",
+  },
+  {
+    title: "Large application data",
+    tag: "app_data",
+    body: "Other items of 100 MB or more inside an app's data folder, so you can see what the app keeps there. Auto delete never takes them.",
+    note: "check what the app keeps there first",
   },
   {
     title: "Logs and temp files",
@@ -123,18 +129,18 @@ const FINDS: { title: string; tag: string; body: string; note?: string }[] = [
   {
     title: "Older copies of builds",
     tag: "duplicates",
-    body: "Release and build folders whose files a newer sibling also has, version numbers aside. The newest copy is never listed. For review only.",
+    body: "Release and build folders whose files a newer sibling also has, version numbers aside. The newest copy is never listed.",
   },
   {
     title: "Developer data",
     tag: "developer_data",
-    body: "Android emulators, conda environments unused for 3 months and, on macOS, Xcode archives. For review only.",
+    body: "Simulator devices, Android emulators and system images, SDKs, Go modules, conda environments unused for 3 months and, on macOS, Xcode archives.",
     note: "your own data",
   },
   {
     title: "Data of removed apps",
     tag: "app_leftovers",
-    body: "On macOS: Library folders unchanged for 3 months whose app is no longer in Applications, judged by folder names only. For review only.",
+    body: "On macOS: Library folders unchanged for 3 months whose app is no longer in Applications, judged by folder names only.",
   },
   {
     title: "Fast growth",
@@ -144,12 +150,28 @@ const FINDS: { title: string; tag: string; body: string; note?: string }[] = [
   {
     title: "Old installers",
     tag: "old_downloads",
-    body: "Disk images, installers and archives of 10 MB or more in Downloads, unchanged for 30 days. For review only.",
+    body: "Disk images, installers and archives of 10 MB or more in Downloads, unchanged for 30 days. Disk images (.dmg) are listed but stay protected.",
+  },
+  {
+    title: "Old videos",
+    tag: "old_media",
+    body: "Videos and screen recordings of 10 MB or more in your own folders, unchanged for 90 days. Auto delete never takes them.",
+    note: "may be the only copy",
+  },
+  {
+    title: "Duplicate files",
+    tag: "duplicate_files",
+    body: "Copies of a download with the same size and name, such as report (1).zip. One copy is always kept. Names and sizes are compared, not contents, so open both first.",
+  },
+  {
+    title: "Coding agent worktrees",
+    tag: "agent_worktrees",
+    body: "Git worktrees that Claude Code, Codex, Cursor and Gemini CLI left behind, unchanged for 30 days. Commit or push anything you still want first.",
   },
   {
     title: "Stores no rule knows",
     tag: "unrecognized",
-    body: "Big old folders in a tool's own area that look like a cache, log or history store. Listed for review only; omg catalog draft turns one into a rule.",
+    body: "Big old folders in a tool's own area that look like a cache, log or history store. omg catalog draft turns one into a rule.",
   },
   {
     title: "Docker data",
@@ -160,12 +182,12 @@ const FINDS: { title: string; tag: string; body: string; note?: string }[] = [
   {
     title: "Downloaded models",
     tag: "ml_models",
-    body: "Hugging Face, Ollama and LM Studio folders are listed in Findings but never suggested: file times cannot tell when a model was last used.",
+    body: "Hugging Face, Ollama and LM Studio folders. File times cannot tell when a model was last used, so take out the ones you still need; auto delete leaves models alone without a second permission.",
   },
   {
     title: "Large files",
     tag: "large_files",
-    body: "Big files are listed for you to look at. Size alone is not evidence that a file is unwanted, so they are not suggested.",
+    body: "Big files, for you to look at. Size alone is not evidence that a file is unwanted, so check each one; auto delete never takes them.",
   },
   {
     title: "What grew",
@@ -194,6 +216,7 @@ const KEYS: [string, string][] = [
 const COMMANDS: [string, string][] = [
   ['omg scan --root "$HOME" --accept-gaps', "index your home folder without opening the interface"],
   ["omg", "the interface"],
+  ["omg web", "the same interface in your browser, on 127.0.0.1 only"],
   ["omg status", "totals, freed so far, and how much space omg itself uses"],
   ["omg tree ~/code", "folder sizes under a path"],
   ["omg findings", "what can be cleaned, with explanations, as JSON"],
@@ -224,7 +247,7 @@ const RULES = [
   "Protection rules run separately from the finding catalog. A catalog rule can only explain, never grant a delete.",
   "Every delete is a plan you confirm. Before removing each item omg checks it is still the same file, and skips it if not.",
   "Whole projects and an app's data are deleted only after you confirm them in the interface, never by omg clean.",
-  "Auto delete is off until you turn it on. It takes only items that waited the whole period in OMG Trash without changing, runs on mains power by default, needs a second permission for repositories, app data, toolchains, models and old downloads, and stops the moment you turn it off.",
+  "Auto delete is off until you turn it on. It takes only items that waited the whole period in OMG Trash without changing, runs on mains power by default, needs a second permission for repositories, app data, toolchains, models and old downloads, never takes large files, videos, duplicate files or application data items, and stops the moment you turn it off.",
   "No telemetry. Notifications and default diagnostics never contain paths or file names.",
   "The npm package runs no install scripts and downloads nothing. Every launch re-verifies the binary against an Ed25519-signed manifest.",
 ];
@@ -238,7 +261,7 @@ const PLATFORMS = [
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: "Is everything it suggests safe to delete?",
-    a: "No tool can promise that. Suggestions are rules applied to file metadata: a cache can be downloaded again, but rebuilding takes time, and the app data and toolchain rules judge by the newest change time, not by last use. Read the list in OMG Trash before you confirm. Delete is permanent.",
+    a: "No tool can promise that. Suggestions are rules applied to file metadata: a cache can be downloaded again, but rebuilding takes time. Since 0.3.0 the list also holds things nothing recreates, such as large files and old videos, and the app data and toolchain rules judge by the newest change time, not by last use. Read the list in OMG Trash before you confirm. Delete is permanent.",
   },
   {
     q: "Does OMG Trash move my files?",
@@ -246,7 +269,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: "Does anything leave my machine?",
-    a: "No. The index is a SQLite file in a private state folder on your machine. There is no telemetry, and the Docker feature talks only to a local engine.",
+    a: "Nothing about your files does. The index is a SQLite file in a private state folder on your machine. There is no telemetry, and the Docker feature talks only to a local engine. The update check sends only the package name to your npm registry, and you can turn it off.",
   },
   {
     q: "Can I script it?",
@@ -267,6 +290,14 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: "Why install it from npm?",
     a: "npm is how the signed native binary is shipped to all three systems. The package needs Node 22 or newer, runs no install scripts, downloads nothing and verifies the binary each time it starts.",
+  },
+  {
+    q: "How do I update?",
+    a: (
+      <>
+        Run <code>npm install -g oh-my-gigabytes@latest</code>. From 0.3.0 on, omg also asks npm at start whether a newer release exists, and Options (<code>m</code>) then offers the update. Set <code>OMG_NO_UPDATE_CHECK=1</code> to turn the check off.
+      </>
+    ),
   },
   {
     q: "What if the index gets damaged?",
@@ -352,7 +383,7 @@ export default async function Home() {
               <SectionHead
                 id="finds-title"
                 title="What it finds"
-                lead="Each finding is a fixed, reviewed rule with the evidence attached. Most are suggested after a scan; you can turn that off."
+                lead="Each finding is a fixed, reviewed rule with the evidence attached. After a scan, findings that are not protected are added to OMG Trash for you to review; you can turn that off."
               />
               <ul className="grid">
                 {FINDS.map((f) => (
@@ -370,7 +401,7 @@ export default async function Home() {
               <SectionHead
                 id="keys-title"
                 title="Keyboard first"
-                lead="Four views and a handful of keys. Everything also works as a command that prints JSON."
+                lead="Five views and a handful of keys. Everything also works as a command that prints JSON."
               />
               <div className="split">
                 <dl className="keys">

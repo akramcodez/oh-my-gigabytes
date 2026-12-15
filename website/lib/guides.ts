@@ -51,7 +51,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "clear-xcode-deriveddata",
-    updated: "2026-12-09",
+    updated: "2026-12-15",
     title: "How to clear Xcode DerivedData and free space on a Mac",
     description:
       "Where Xcode DerivedData, iOS DeviceSupport, Archives and simulators live, how much space they take, which are safe to delete and how to clear them.",
@@ -87,7 +87,7 @@ export const GUIDES: Guide[] = [
       {
         h: "With omg",
         p: [
-          "omg lists DerivedData as build output and the DeviceSupport and simulator caches as caches, with their sizes, and adds them to OMG Trash for you to review. Archives and simulator devices are listed but never suggested, because only you know whether you still need them.",
+          "omg lists DerivedData as build output and the DeviceSupport and simulator caches as caches, with their sizes, and adds them to OMG Trash for you to review. Archives and simulator devices unchanged for 90 days are added too, so take out any you still need. Auto delete never takes archives.",
         ],
         code: "omg",
       },
@@ -95,7 +95,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "delete-node-modules",
-    updated: "2026-11-28",
+    updated: "2026-12-15",
     title: "How to find and delete old node_modules folders",
     description:
       "Find every node_modules folder in your projects, see how much space each takes, delete the ones in projects you no longer work on, and reinstall when you need them.",
@@ -123,7 +123,7 @@ export const GUIDES: Guide[] = [
       {
         h: "With omg",
         p: [
-          "omg finds node_modules, .next, .turbo, dist and other build folders next to the project file that made them, and shows when each project was last worked on. A project you touched in the last 7 days is never suggested, and you confirm the exact list before anything is deleted.",
+          "omg finds node_modules, .next, .turbo, dist and other build folders next to the project file that made them, and shows when each project was last worked on. Output under 500 MB of a project you touched in the last 7 days is left out, and you confirm the exact list before anything is deleted.",
         ],
         code: "omg clean --category build_artifacts --older-than 30d",
       },
@@ -219,7 +219,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "clear-rust-target-and-cargo-cache",
-    updated: "2026-12-06",
+    updated: "2026-12-15",
     title: "How to clear Rust target folders and the Cargo cache",
     description:
       "Why Rust target folders and ~/.cargo grow so large, how to find them, which are safe to delete, and how to clean them with cargo clean and a few commands.",
@@ -260,7 +260,7 @@ export const GUIDES: Guide[] = [
       {
         h: "With omg",
         p: [
-          "omg finds target folders of 50 MB or more next to their Cargo.toml, shows when each project was last worked on and never suggests one you touched in the last 7 days. It lists the Cargo registry as a package cache, and you confirm the exact list before anything is deleted.",
+          "omg finds target folders of 50 MB or more next to their Cargo.toml, shows when each project was last worked on and leaves out output under 500 MB of one you touched in the last 7 days. It lists the Cargo registry as a package cache, and you confirm the exact list before anything is deleted.",
         ],
         code: "omg clean --category build_artifacts --older-than 30d",
       },
@@ -268,7 +268,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "delete-hugging-face-ollama-lm-studio-models",
-    updated: "2026-12-06",
+    updated: "2026-12-15",
     title: "Delete old Hugging Face, Ollama and LM Studio models",
     description:
       "Where downloaded AI models are stored on macOS, Linux and Windows, how to see how much space each takes, and how to remove the ones you no longer use.",
@@ -310,7 +310,7 @@ export const GUIDES: Guide[] = [
       {
         h: "With omg",
         p: [
-          "omg lists the Hugging Face, Ollama and LM Studio model folders with their sizes so you can see what they cost. Models are never added to OMG Trash for you, because a download of many gigabytes is expensive to repeat.",
+          "omg lists the Hugging Face, Ollama and LM Studio model folders with their sizes so you can see what they cost. After a scan it also adds them to OMG Trash. Nothing is deleted until you confirm, so take out the models you still use: a download of many gigabytes is expensive to repeat.",
         ],
         code: "omg",
       },
@@ -318,7 +318,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "mac-system-data-storage",
-    updated: "2026-12-06",
+    updated: "2026-12-15",
     title: "Why is System Data so large on my Mac?",
     description:
       "What the System Data category in macOS storage settings includes, how to see what is really in it from the terminal, and which parts are safe to clean up.",
@@ -361,7 +361,7 @@ export const GUIDES: Guide[] = [
       {
         h: "With omg",
         p: [
-          "omg scans your home folder, including Library, and shows which folders hold the space. It recognises app caches, Xcode folders, logs and container VMs, explains each one, refuses to delete Docker Desktop and Colima disks, and adds only caches it knows are recreated to OMG Trash.",
+          "omg scans your home folder, including Library, and shows which folders hold the space. It recognises app caches, Xcode folders, logs and container VMs, explains each one, refuses to delete Docker Desktop and Colima disks, and adds every finding that is not protected to OMG Trash for you to review.",
         ],
         code: "omg",
       },
@@ -415,7 +415,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "delete-android-emulators-and-system-images",
-    updated: "2026-12-06",
+    updated: "2026-12-15",
     title: "Delete old Android emulators and system images",
     description:
       "Where Android Studio keeps emulators (AVDs) and system images, how much space they take, and how to remove old ones with Device Manager, avdmanager and sdkmanager.",
@@ -452,7 +452,7 @@ export const GUIDES: Guide[] = [
       {
         h: "With omg",
         p: [
-          "omg lists your emulators and system images with their sizes, and old Android build caches under ~/.android. Emulators and images are listed but never suggested, because only you know which devices you still test on.",
+          "omg lists your emulators and system images with their sizes, and old Android build caches under ~/.android. It adds them to OMG Trash for review, so take out the devices you still test on before you confirm.",
         ],
         code: "omg",
       },
@@ -1023,7 +1023,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "delete-ios-simulators-and-runtimes",
-    updated: "2026-12-09",
+    updated: "2026-12-15",
     title: "Delete old iOS Simulator devices and runtimes",
     description:
       "Where iOS Simulator devices, runtimes and caches live on a Mac, how much space they take, and how to remove unavailable devices and old runtimes with xcrun simctl.",
@@ -1066,7 +1066,7 @@ export const GUIDES: Guide[] = [
       {
         h: "With omg",
         p: [
-          "omg adds the CoreSimulator caches to OMG Trash, because the Simulator rebuilds them. Devices unchanged for 90 days are listed with their size but never suggested, because they hold app data only you can judge.",
+          "omg adds the CoreSimulator caches to OMG Trash, because the Simulator rebuilds them. Devices unchanged for 90 days are added too, with their size. They hold app data only you can judge, so take out the ones you need.",
         ],
         code: "omg findings",
       },
@@ -1074,7 +1074,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "conda-environments-and-package-cache",
-    updated: "2026-12-09",
+    updated: "2026-12-15",
     title: "Free space used by conda environments and the package cache",
     description:
       "How big conda and mamba environments and the pkgs cache get, how to clean the cache with conda clean, and how to list and remove environments you no longer use.",
@@ -1112,7 +1112,7 @@ export const GUIDES: Guide[] = [
       {
         h: "With omg",
         p: [
-          "omg lists conda and mamba environments of 50 MB or more that are unchanged for 90 days, with their size, but never suggests them, because an environment is only as easy to rebuild as the list of packages you kept.",
+          "omg lists conda and mamba environments of 50 MB or more that are unchanged for 90 days, with their size, and adds them to OMG Trash for review. Auto delete never takes them. An environment is only as easy to rebuild as the list of packages you kept, so check before you confirm.",
         ],
         code: "omg findings",
       },

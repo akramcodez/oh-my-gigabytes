@@ -2466,6 +2466,7 @@ html {
 }
 
 .doc-table td.tag {
+  display: table-cell;
   width: 1%;
   white-space: nowrap;
   font-family: var(--mono);

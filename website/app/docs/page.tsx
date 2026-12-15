@@ -41,7 +41,7 @@ const KEYS: [string[], string][] = [
   [["o"], "In Findings: show the item in your file manager"],
   [["t"], "In Findings: filter by tier"],
   [["r", "R"], "Scan again, or do a full rescan. Esc stops a running scan"],
-  [["m"], "Options: auto delete, Docker cleanup, suggestions, theme"],
+  [["m"], "Options: auto delete, Docker cleanup, suggestions, theme, updates"],
   [["?"], "Show every shortcut"],
   [["q"], "Quit"],
 ];
@@ -73,7 +73,7 @@ const GROUPS: Group[] = [
         options: [
           ["--root PATH", "The folder to scan. Give its real path (on macOS /private/tmp, not /tmp)."],
           ["--accept-gaps", "Save the result even if some folders could not be read. It is marked partial."],
-          ["--no-suggest", "Do not add regenerable caches to OMG Trash after this scan."],
+          ["--no-suggest", "Do not add findings to OMG Trash after this scan."],
           ["--exclude PATH", "Skip a folder. Repeat it for more than one."],
           ["--workers N", "How many threads scan at once. The default is up to 8."],
           ["--full", "Mark this scan as a full rescan instead of an update of the last one."],
@@ -128,7 +128,7 @@ const GROUPS: Group[] = [
     commands: [
       {
         name: "omg trash",
-        what: "Shows what is in OMG Trash. After each scan omg adds safe-to-recreate caches here for you; you can turn that off in the options menu.",
+        what: "Shows what is in OMG Trash. After each scan omg adds every finding that is not protected, including large files, old videos and application data, so read the list before you delete. Build output under 500 MB of a project you worked on in the last 7 days is left out. You can turn this off in the options menu.",
         example: "omg trash\nomg trash --add ~/old-project\nomg trash --remove ~/old-project",
         options: [
           ["--add PATH", "Add a scanned path to the list."],
@@ -196,7 +196,7 @@ const GROUPS: Group[] = [
         example: "omg auto-delete on --every 7",
         options: [
           ["--every DAYS", "How long an item must wait in OMG Trash: 1, 7, 30 or 180 days (default 7)."],
-          ["--include-risky", "Also allow whole repositories, application data, toolchains, models, SDKs and old downloads. Off by default."],
+          ["--include-risky", "Also allow whole repositories, application data, toolchains, models, SDKs and old downloads. Off by default. Large files, videos, duplicate files, agent worktrees, application data items, data of unused or removed apps, conda environments and Xcode archives are never taken, even with this."],
           ["--allow-battery", "Run on battery power too. By default it waits for mains power."],
         ],
       },
@@ -204,7 +204,7 @@ const GROUPS: Group[] = [
         name: "omg auto-delete status",
         what: "Shows the settings, whether the job is registered and what the next run would delete.",
         example: "omg auto-delete status --items",
-        options: [["--items", "List every item in OMG Trash and whether it is due, waiting, kept, changed or left for you."]],
+        options: [["--items", "List every item in OMG Trash and whether it is due, waiting, kept, changed, left for you or only deleted by hand."]],
       },
       {
         name: "omg auto-delete off",
@@ -294,25 +294,32 @@ const GLOBAL: Option[] = [
   ["--version, -V", "Print the version."],
   ["--help, -h", "Print help. Works after any command too, such as omg clean --help."],
   ["OMG_STATE_DIR", "Environment variable that sets the state folder, like --state-dir."],
+  ["OMG_NO_UPDATE_CHECK=1", "Environment variable that turns off the check for a newer release."],
 ];
 
-const CATEGORIES: [string, string, boolean][] = [
-  ["package_caches", "Download caches of package managers: npm, pnpm, Yarn, pip, uv, Cargo, Go, Gradle, Maven, Homebrew and many more.", true],
-  ["build_artifacts", "Build output and dependencies next to a project: target, node_modules, .next, dist, virtualenvs, Xcode DerivedData.", true],
-  ["app_caches", "Apps' own cache folders, such as those in ~/Library/Caches on macOS.", true],
-  ["old_tool_versions", "Older versions of tools and editor extensions that a newer version replaced.", true],
-  ["session_history", "Old chat and session logs of AI coding tools.", true],
-  ["unused_clones", "Git clones untouched for 30 days that have nothing that is not already on the remote.", true],
-  ["unused_apps", "Application data folders of 1 GB or more unchanged for about five months. Listed, never suggested.", false],
-  ["unused_toolchains", "Whole toolchains (rustup, nvm, pyenv, SDKMAN!, Android SDK) unused for about five months.", true],
-  ["logs_and_temp", "Old logs, temporary files and crash dumps.", true],
-  ["developer_data", "Simulators, emulators, SDKs, Go modules, conda environments. Listed, never suggested.", false],
-  ["ml_models", "Downloaded models from Hugging Face, Ollama and LM Studio. Listed, never suggested.", false],
-  ["old_downloads", "Installers, disk images and archives in Downloads older than 30 days.", false],
-  ["duplicates", "Older copies of a folder that a newer sibling replaced.", false],
-  ["growth", "Folders that grew by 256 MB or more between scans.", false],
-  ["unrecognized", "Big, old folders that look like a cache or log but match no rule.", false],
-  ["large_files", "Big files. Size alone is not a reason to delete, so they are only listed.", false],
+const CATEGORIES: [string, string, "Yes" | "With --include-risky" | "Never"][] = [
+  ["package_caches", "Download caches of package managers: npm, pnpm, Yarn, pip, uv, Cargo, Go, Gradle, Maven, Homebrew and many more.", "Yes"],
+  ["build_artifacts", "Build output and dependencies next to a project: target, node_modules, .next, dist, virtualenvs, Xcode DerivedData.", "Yes"],
+  ["app_caches", "Apps' own cache folders, such as those in ~/Library/Caches on macOS and named cache folders inside application data.", "Yes"],
+  ["old_tool_versions", "Older versions of tools and editor extensions that a newer version replaced.", "Yes"],
+  ["session_history", "Old chat and session logs of AI coding tools.", "Yes"],
+  ["logs_and_temp", "Old logs, temporary files and crash dumps.", "Yes"],
+  ["unused_clones", "Git clones untouched for 30 days that have nothing that is not already on the remote.", "With --include-risky"],
+  ["unused_toolchains", "Whole toolchains (rustup, nvm, pyenv, SDKMAN!, Android SDK) unused for about five months.", "With --include-risky"],
+  ["developer_data", "Simulators, emulators, SDKs and Go modules. Also conda environments and Xcode archives, which auto delete never takes.", "With --include-risky"],
+  ["ml_models", "Downloaded models from Hugging Face, Ollama and LM Studio.", "With --include-risky"],
+  ["old_downloads", "Installers and archives in Downloads older than 30 days. Disk images are listed but stay protected.", "With --include-risky"],
+  ["duplicates", "Older copies of a folder that a newer sibling replaced.", "With --include-risky"],
+  ["unused_apps", "Application data folders of 1 GB or more unchanged for about five months.", "Never"],
+  ["app_data", "Other items of 100 MB or more inside an app's data folder.", "Never"],
+  ["app_leftovers", "macOS: Library folders whose app is no longer installed, unchanged for 90 days.", "Never"],
+  ["agent_worktrees", "Git worktrees made by coding agents, unchanged for 30 days.", "Never"],
+  ["duplicate_files", "Copies of a file with the same size and name. One copy is always kept.", "Never"],
+  ["old_media", "Videos of 10 MB or more unchanged for 90 days.", "Never"],
+  ["large_files", "Big files. Size alone is not a reason to delete, so check each one.", "Never"],
+  ["growth", "Folders that grew by 256 MB or more between scans.", "Never"],
+  ["unrecognized", "Big, old folders that look like a cache or log but match no rule.", "Never"],
+  ["container_storage", "Colima and Docker Desktop disks. Protected: omg never deletes them.", "Never"],
 ];
 
 const NEVER = [
@@ -348,7 +355,7 @@ const NAV: NavLink[] = [
   { href: "#global", label: "Options for every command" },
   { href: "#categories", label: "Categories" },
   { href: "#safety", label: "What is never deleted" },
-  { href: "#files", label: "Data and uninstall" },
+  { href: "#files", label: "Data, update and uninstall" },
 ];
 
 const SCHEMA = {
@@ -528,8 +535,8 @@ export default function Docs() {
         <section className="docs-section" aria-labelledby="categories">
           <H2 id="categories">Categories</H2>
           <p>
-            Every finding has a category. Use these names with <code>omg clean --category</code>. Suggested ones are added to
-            OMG Trash after a scan; the others are only listed.
+            Every finding has a category. Use these names with <code>omg clean --category</code>. After a scan, findings
+            that are not protected are added to OMG Trash. The last column says what auto delete may take once you turn it on.
           </p>
           <div className="table-wrap">
             <table className="doc-table">
@@ -537,17 +544,17 @@ export default function Docs() {
                 <tr>
                   <th scope="col">Category</th>
                   <th scope="col">What it is</th>
-                  <th scope="col">After a scan</th>
+                  <th scope="col">Auto delete</th>
                 </tr>
               </thead>
               <tbody>
-                {CATEGORIES.map(([name, what, suggested]) => (
+                {CATEGORIES.map(([name, what, auto]) => (
                   <tr key={name}>
                     <td>
                       <code>{name}</code>
                     </td>
                     <td>{what}</td>
-                    <td className={suggested ? "tag is-on" : "tag"}>{suggested ? "Suggested" : "Listed only"}</td>
+                    <td className={auto === "Yes" ? "tag is-on" : "tag"}>{auto}</td>
                   </tr>
                 ))}
               </tbody>
@@ -581,7 +588,7 @@ export default function Docs() {
         </section>
 
         <section className="docs-section" aria-labelledby="files">
-          <H2 id="files">Data and uninstall</H2>
+          <H2 id="files">Data, update and uninstall</H2>
           <p>omg keeps its index and settings in one private folder that never leaves your computer.</p>
           <Options
             head="System"
@@ -594,6 +601,13 @@ export default function Docs() {
           <p>
             If omg ever says its index is damaged, move this folder aside and scan again. You lose only the delete log and the
             trend history.
+          </p>
+          <h3 id="update">Update</h3>
+          <Shell>npm install -g oh-my-gigabytes@latest</Shell>
+          <p>
+            From 0.3.0 on, omg asks npm once per start whether a newer release exists. If one does, the options menu (
+            <code>m</code>, or the Options button in <code>omg web</code>) offers to install it. On Windows, or when npm needs{" "}
+            <code>sudo</code>, it shows the command to run instead. Older versions have no check, so update them by hand once.
           </p>
           <h3 id="uninstall">Uninstall</h3>
           <p>Turn off anything that runs in the background, then remove the package:</p>

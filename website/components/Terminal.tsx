@@ -28,13 +28,13 @@ const STEPS: Step[] = [
   { label: "Run omg", note: "The interface opens. Nothing is scanned until you ask.", acts: [{ type: "omg" }, { enter: true }] },
   {
     label: "Press r to scan",
-    note: "OMG reads names, sizes and times into a local index. Suggestions go to OMG Trash; nothing moves.",
+    note: "OMG reads names, sizes and times into a local index. Findings go to OMG Trash, a list; nothing moves.",
     acts: [{ key: "r", scan: true, wait: 1400 }],
   },
   {
     label: "Check findings",
-    note: "Each finding has a tier and a reason. Protected ones can never be deleted, info ones are never suggested.",
-    acts: [{ key: "3" }, { key: "j" }, { key: "j" }, { key: "Enter", wait: 1400 }, { key: "j" }, { key: "j" }, { key: "j" }, { key: "j" }, { key: " ", wait: 1200 }],
+    note: "Each finding has a tier and a reason. Space takes one off the list: here, a video worth keeping.",
+    acts: [{ key: "3" }, { key: "j" }, { key: "j" }, { key: "Enter", wait: 1400 }, { key: "j" }, { key: "j" }, { key: "j" }, { key: " ", wait: 1200 }],
   },
   {
     label: "Review OMG Trash",
