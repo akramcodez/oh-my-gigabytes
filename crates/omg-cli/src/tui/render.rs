@@ -523,27 +523,24 @@ fn menu_overlay(frame: &mut Frame<'_>, area: Rect, menu: &Menu, theme: &Theme) {
     let width = (area.width.saturating_sub(6)).min(76);
     let inner_width = usize::from(width.saturating_sub(2)).max(1);
     // The body is drawn one column in from each border, so wrapped lines keep the same margin.
-    let text_width = inner_width.saturating_sub(2).max(1);
-    let lines: Lines = menu
+    let text_width = width.saturating_sub(4).max(1);
+    let lines: Vec<_> = menu
         .body
         .iter()
-        .map(|(text, t)| Line::from(Span::styled(text.clone(), tone(theme, *t))))
-        .collect();
-    // Long lines wrap. Count them with a little slack for words that move to the next line, so the
-    // box is tall enough; the choices have their own rows below and can never be pushed out.
-    let wrapped: usize = lines
-        .iter()
-        .map(|line| {
-            let w = line.width();
-            if w <= text_width {
-                1
-            } else {
-                w.div_ceil(text_width) + 1
-            }
+        .map(|(text, t)| {
+            let line = Line::from(Span::styled(text.as_str(), tone(theme, *t)));
+            let body = Paragraph::new(line).wrap(Wrap { trim: false });
+            let height = body.line_count(text_width);
+            (body, height)
         })
-        .sum();
+        .collect();
+    let wrapped: usize = lines.iter().map(|(_, height)| height).sum();
     let choice_rows = menu.choices.len() + usize::from(!menu.body.is_empty());
     let height = (wrapped + choice_rows + 2).min(area.height.saturating_sub(2) as usize) as u16;
+    let visible = usize::from(height).saturating_sub(choice_rows + 2).max(1);
+    let pages = wrapped.div_ceil(visible).max(1);
+    let page = menu.page.get().min(pages - 1);
+    menu.page.set(page);
     let rect = Rect {
         x: area.x + (area.width - width) / 2,
         y: area.y + (area.height.saturating_sub(height)) / 2,
@@ -552,7 +549,14 @@ fn menu_overlay(frame: &mut Frame<'_>, area: Rect, menu: &Menu, theme: &Theme) {
     };
     let mut choice_lines: Lines = vec![];
     if !menu.body.is_empty() {
-        choice_lines.push(Line::from(""));
+        choice_lines.push(if pages > 1 {
+            Line::from(Span::styled(
+                format!(" PgUp / PgDn  {} of {pages}", page + 1),
+                theme.dim(),
+            ))
+        } else {
+            Line::from("")
+        });
     }
     for (i, choice) in menu.choices.iter().enumerate() {
         let selected = i == menu.cursor;
@@ -610,12 +614,33 @@ fn menu_overlay(frame: &mut Frame<'_>, area: Rect, menu: &Menu, theme: &Theme) {
         Constraint::Length(u16::try_from(choice_lines.len()).unwrap_or(u16::MAX)),
     ])
     .areas(inner);
-    let body_area = Rect {
+    let mut body_area = Rect {
         x: body_area.x + 1,
         width: body_area.width.saturating_sub(2),
         ..body_area
     };
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), body_area);
+    // A long review can exceed a paragraph's u16 scroll offset. Scroll within one path at a time.
+    let mut skip = page * visible;
+    for (line, height) in lines {
+        if skip >= height {
+            skip -= height;
+            continue;
+        }
+        let rows = (height - skip).min(usize::from(body_area.height)) as u16;
+        frame.render_widget(
+            line.scroll((skip as u16, 0)),
+            Rect {
+                height: rows,
+                ..body_area
+            },
+        );
+        skip = 0;
+        body_area.y += rows;
+        body_area.height -= rows;
+        if body_area.height == 0 {
+            break;
+        }
+    }
     frame.render_widget(Paragraph::new(choice_lines), choice_area);
 }
 

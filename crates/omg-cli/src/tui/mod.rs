@@ -274,6 +274,7 @@ pub struct Choice {
 pub struct Menu {
     pub title: String,
     pub body: Vec<(String, Tone)>,
+    pub page: std::cell::Cell<usize>,
     pub choices: Vec<Choice>,
     pub cursor: usize,
     pub tone: Tone,
@@ -626,6 +627,7 @@ impl App {
         push("Keyboard shortcuts", Some('?'), Action::Help, Tone::Normal);
         push("Quit", Some('q'), Action::Quit, Tone::Normal);
         self.state.menu = Some(Menu {
+            page: Default::default(),
             title: "Options".into(),
             body,
             choices,
@@ -635,6 +637,7 @@ impl App {
     }
     fn ask(&mut self, title: &str, body: String, yes: &str, action: Action) {
         self.state.menu = Some(Menu {
+            page: Default::default(),
             title: title.into(),
             body: vec![(body, Tone::Normal)],
             choices: vec![
@@ -711,15 +714,9 @@ impl App {
                 ),
                 Tone::Warn,
             ));
-            for path in plan.protected.iter().take(6) {
+            for path in &plan.protected {
                 body.push((
                     format!("  {}", s.shorten_home(&s.absolute(path))),
-                    Tone::Warn,
-                ));
-            }
-            if plan.protected.len() > 6 {
-                body.push((
-                    format!("  … and {} more", plan.protected.len() - 6),
                     Tone::Warn,
                 ));
             }
@@ -784,6 +781,7 @@ impl App {
         choices.extend(keep);
         choices.extend(with_protected);
         self.state.menu = Some(Menu {
+            page: Default::default(),
             title: if alone.is_some() {
                 "Protected files inside".into()
             } else if whole_refused {
@@ -1078,6 +1076,7 @@ impl App {
                 ));
             }
             self.state.menu = Some(Menu {
+                page: Default::default(),
                 title: "Auto delete".into(),
                 body: vec![
                     (
@@ -1168,6 +1167,7 @@ impl App {
             )
         });
         self.state.menu = Some(Menu {
+            page: Default::default(),
             title: "Auto delete".into(),
             body,
             choices,
@@ -1201,6 +1201,7 @@ impl App {
             ("No undo.".into(), Tone::Danger),
         ];
         self.state.menu = Some(Menu {
+            page: Default::default(),
             title: "Allow auto delete?".into(),
             body,
             choices: vec![
@@ -1260,6 +1261,7 @@ impl App {
             body.push(("Docker's disk may shrink slowly.".into(), Tone::Warn));
         }
         self.state.menu = Some(Menu {
+            page: Default::default(),
             title: "Remove unused Docker data?".into(),
             body,
             choices: vec![
@@ -1513,6 +1515,8 @@ impl App {
                         return self.run_action(action);
                     }
                 }
+                KeyCode::PageUp => menu.page.set(menu.page.get().saturating_sub(1)),
+                KeyCode::PageDown => menu.page.set(menu.page.get().saturating_add(1)),
                 KeyCode::Up | KeyCode::Char('k') => menu.cursor = menu.cursor.saturating_sub(1),
                 KeyCode::Down | KeyCode::Char('j') => {
                     menu.cursor = (menu.cursor + 1).min(menu.choices.len().saturating_sub(1))

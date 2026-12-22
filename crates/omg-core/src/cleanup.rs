@@ -1251,13 +1251,13 @@ impl Index {
                     if let Some((first, reason)) = protected.first() {
                         let blocker = protected.last().filter(|_| blocked);
                         match blocker {
+                            None if protected.len() > PROTECTED_LIMIT => denied.push((
+                                item.path.clone(),
+                                "too many protected files for a complete review".into(),
+                            )),
                             None if !scripted => {
                                 alone.push(item.id);
-                                let count = if protected.len() >= PROTECTED_LIMIT {
-                                    format!("{PROTECTED_LIMIT}+")
-                                } else {
-                                    protected.len().to_string()
-                                };
+                                let count = protected.len();
                                 denied.push((
                                     item.path.clone(),
                                     format!(
@@ -1375,8 +1375,8 @@ impl Index {
             .collect())
     }
     /// Entries strictly inside the directory `path` that stop deleting it as `kind` (by
-    /// `hard_protection`, as the deletion checks them), at most `PROTECTED_LIMIT`. One that still
-    /// stops a deletion on its own (`Kind::Alone`) ends the list and makes the flag true.
+    /// `hard_protection`, as the deletion checks them). Read one past the review limit to detect
+    /// overflow. A blocker for `Kind::Alone` ends the list and sets the flag.
     #[allow(clippy::type_complexity)]
     fn protected_inside(
         &self,
@@ -1409,7 +1409,7 @@ impl Index {
             if fatal {
                 return Ok((found, true));
             }
-            if found.len() >= PROTECTED_LIMIT {
+            if found.len() > PROTECTED_LIMIT {
                 break;
             }
         }
