@@ -241,6 +241,7 @@ pub fn lock_held(state: &Path, name: &str) -> bool {
 }
 
 pub const THEMES: [&str; 3] = ["auto", "dark", "light"];
+const WEB_LAYOUTS: [&str; 3] = ["ruler", "map", "columns"];
 
 impl Index {
     pub fn open(state: &Path) -> Result<Self> {
@@ -616,8 +617,6 @@ impl Index {
         self.db.execute_batch("PRAGMA wal_checkpoint(PASSIVE)")?;
         Ok(true)
     }
-    /// Space omg has freed so far, as recorded with each permanent deletion and Docker removal: the
-    /// indexed size of what was deleted, and what the engine reported freeing. An estimate.
     /// The interface colour theme: `auto` follows the terminal background.
     pub fn theme(&self) -> Result<&'static str> {
         let value: Option<Vec<u8>> = self
@@ -641,6 +640,32 @@ impl Index {
         )?;
         Ok(())
     }
+    pub fn web_layout(&self) -> Result<&'static str> {
+        let value: Option<Vec<u8>> = self
+            .db
+            .query_row(
+                "SELECT value FROM settings WHERE key='web_layout'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(WEB_LAYOUTS
+            .into_iter()
+            .find(|name| value.as_deref() == Some(name.as_bytes()))
+            .unwrap_or("ruler"))
+    }
+    pub fn set_web_layout(&self, name: &str) -> Result<()> {
+        if !WEB_LAYOUTS.contains(&name) {
+            bail!("unknown web layout");
+        }
+        self.db.execute(
+            "INSERT INTO settings VALUES('web_layout',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            [name.as_bytes()],
+        )?;
+        Ok(())
+    }
+    /// Space omg has freed so far, as recorded with each permanent deletion and Docker removal: the
+    /// indexed size of what was deleted, and what the engine reported freeing. An estimate.
     pub fn freed_total(&self) -> Result<u64> {
         let mut statement = self.db.prepare(
             "SELECT kind,detail FROM operations WHERE kind IN ('delete','docker') AND outcome IN ('deleted','partial','cancelled','removed')",

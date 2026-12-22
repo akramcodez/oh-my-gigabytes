@@ -11,32 +11,60 @@
 </head>
 <body>
 <div class="shell">
-  <aside class="side">
-    <a class="logo" href="#overview" aria-label="OMG overview"><pre class="mark" aria-hidden="true">█▀█ █▀▄▀█ █▀▀
-█▄█ █ ▀ █ █▄█</pre><span class="brand-name">oh my gigabytes</span></a>
-    <nav class="nav" id="tabs" aria-label="Views">
-      <a href="#overview" data-view="overview"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></svg>Overview</a>
-      <a href="#browse" data-view="browse"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.4 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg>Browse</a>
-      <a href="#findings" data-view="findings"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3"/></svg>Findings<span class="count" id="n-findings"></span></a>
-      <a href="#trash" data-view="trash"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 8.5h6.6l.7-8.5"/></svg>OMG Trash<span class="count" id="n-trash"></span></a>
-      <a href="#deleted" data-view="deleted"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>Deleted</a>
+  <header class="topbar">
+    <a class="logo" href="#overview" aria-label="OMG overview">
+      <svg viewBox="0 0 66 18" aria-hidden="true"><path fill-rule="evenodd" d="M0 0h18v18H0zm5 5v8h8V5zM22 18V0h7v4h3v4h2V4h3V0h7v18h-5V8h-2v5h-8V8h-2v10zM48 0h18v5H53v8h8v-2h-4V8h9v10H48z"/></svg>
+    </a>
+    <nav id="tabs" aria-label="Views">
+      <a href="#overview" data-view="overview">Overview</a>
+      <a href="#browse" data-view="browse">Browse</a>
+      <a href="#findings" data-view="findings">Findings<span id="n-findings"></span></a>
+      <a href="#trash" data-view="trash">OMG Trash<span id="n-trash"></span></a>
+      <a href="#deleted" data-view="deleted">Deleted</a>
     </nav>
-    <div class="side-foot">
-      <div class="side-disk" id="side-disk"></div>
-      <button class="nav-button" id="options" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h7M12.5 4.5h1M2.5 11.5h1M6.5 11.5h7"/><circle cx="11" cy="4.5" r="1.5"/><circle cx="5" cy="11.5" r="1.5"/></svg>Options</button>
+    <div class="tools">
+      <span id="disk"></span>
+      <button id="scan" class="button primary" type="button">Scan</button>
+      <button id="theme" class="icon" type="button" aria-label="Change theme"></button>
+      <button id="options" class="icon" type="button" aria-label="Options" title="Options"></button>
     </div>
-  </aside>
-  <div class="body">
-    <header class="topbar">
-      <div class="where" id="where"></div>
-      <button class="button primary" id="scan" type="button">Scan</button>
-      <div class="progress" id="progress" hidden><span id="progress-fill"></span></div>
-    </header>
-    <div class="scanning" id="scanning" role="status" aria-label="Scanning" hidden><span class="radar" aria-hidden="true"></span><span class="scan-word" id="scan-word">Scanning</span><b id="scan-count">0</b><span class="scan-unit">entries</span><span class="scan-rate" id="scan-rate"></span><span class="grow"></span><span class="scan-pct" id="scan-pct"></span><span class="scan-time" id="scan-time">0:00</span><button class="link" id="scan-stop" type="button">Stop</button></div>
-    <main id="main" tabindex="-1"></main>
+  </header>
+  <div id="scanning" hidden>
+    <span id="scan-word" role="status">Scanning</span>
+    <b id="scan-count">0</b> entries <span id="scan-rate"></span>
+    <span id="progress" aria-hidden="true">
+      <span id="progress-fill"></span>
+      <span id="runner"><span class="stride"></span></span>
+    </span>
+    <span id="scan-pct"></span><span id="scan-time">0:00</span>
+    <button class="button small" id="scan-stop" type="button">Stop</button>
   </div>
+  <main id="main" tabindex="-1"></main>
+  <footer>
+    <div class="scan-status">
+      <svg class="scan-logo" viewBox="0 0 60 60" aria-hidden="true">
+        <rect x="5" y="20" width="32" height="8" rx="4" transform="rotate(-24 21 24)"/>
+        <g class="blocks">
+          <rect x="36" y="20" width="12" height="12" rx="3" fill="var(--ink)" transform="rotate(18 42 26)"/>
+          <rect x="46" y="6" width="8" height="8" rx="2.2" transform="rotate(-14 50 10)"/>
+          <rect x="27" y="4.5" width="7" height="7" rx="2" fill="var(--ink)" transform="rotate(30 30.5 8)"/>
+        </g>
+        <rect x="7.5" y="32" width="49" height="26" rx="6.5"/>
+        <g class="eyes" fill="#201a22">
+          <rect x="14" y="39" width="6" height="9" rx="3"/>
+          <rect x="44" y="39" width="6" height="9" rx="3"/>
+        </g>
+        <rect x="24" y="45" width="16" height="4.5" rx="2.25" fill="var(--paper)"/>
+      </svg>
+      <div id="status"></div>
+    </div>
+    <div class="keys">
+      <span id="hints"></span>
+      <button type="button" id="help" class="icon" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
+    </div>
+  </footer>
 </div>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
-<dialog id="dialog"><form method="dialog" id="dialog-body"></form></dialog>
+<dialog id="dialog" aria-labelledby="dialog-title"><form method="dialog" id="dialog-body"></form></dialog>
 </body>
 </html>

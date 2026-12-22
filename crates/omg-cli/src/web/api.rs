@@ -358,6 +358,13 @@ impl Server {
                 })
             }
             ("POST", "/api/settings") => {
+                if let Some(layout) = body.get("web_layout") {
+                    if body.as_object().is_none_or(|fields| fields.len() != 1) {
+                        bail!("change the layout separately");
+                    }
+                    lock(&self.index).set_web_layout(layout.as_str().unwrap_or_default())?;
+                    return Ok(json!({}));
+                }
                 let on = body["auto_trash"]
                     .as_bool()
                     .ok_or_else(|| anyhow!("auto_trash missing"))?;
@@ -448,7 +455,10 @@ impl Server {
     }
 
     fn summary(&self) -> Result<Value> {
-        let s = worker::summary(&lock(&self.index))?;
+        let index = lock(&self.index);
+        let s = worker::summary(&index)?;
+        let layout = index.web_layout()?;
+        drop(index);
         let root = s.root.clone();
         let root = root.as_deref();
         let at = |rel: &[u8]| self.absolute(root, rel);
@@ -499,6 +509,7 @@ impl Server {
             "trend": s.trend_delta.map(signed),
             "freed": omg_core::bytes(s.freed),
             "auto_trash": s.auto_trash,
+            "web_layout": layout,
             "delete_available": crate::tui::delete_available(),
             "top": s.top.iter().map(|c| child_json(c, None)).collect::<Vec<_>>(),
             "grew": s.grew.iter().map(|g| json!({
@@ -553,18 +564,28 @@ impl Server {
         let mut at = 0;
         while let Some(next) = path[at..].iter().skip(1).position(|b| *b == b'/') {
             let end = at + 1 + next;
-            crumbs.push(json!({ "name": theme::clean(&path[at..end]).trim_start_matches('/').to_string(), "p": hex(&path[..end]) }));
+            crumbs.push(json!({ "name": basename(&path[at..end]), "p": hex(&path[..end]) }));
             at = end;
         }
         if !path.is_empty() {
-            crumbs.push(json!({ "name": theme::clean(&path[at..]).trim_start_matches('/').to_string(), "p": hex(path) }));
+            crumbs.push(json!({ "name": basename(&path[at..]), "p": hex(path) }));
         }
         Ok(json!({
             "p": hex(path),
             "path": self.absolute(root.as_deref(), path),
             "crumbs": crumbs,
-            "total": total.map(|t| json!({ "size": omg_core::bytes(t.allocated), "files": t.files, "dirs": t.dirs })),
-            "children": children.iter().zip(&marks).map(|(c, m)| child_json(c, Some(m))).collect::<Vec<_>>(),
+            "total": total.map(|t| json!({
+                "bytes": t.allocated,
+                "size": omg_core::bytes(t.allocated),
+                "files": t.files,
+                "dirs": t.dirs,
+                "incomplete": t.incomplete,
+            })),
+            "children": children.iter().zip(&marks).map(|(c, m)| {
+                let mut row = child_json(c, Some(m));
+                row["path"] = self.absolute(root.as_deref(), &c.path).into();
+                row
+            }).collect::<Vec<_>>(),
         }))
     }
 
@@ -572,20 +593,29 @@ impl Server {
         let mut job = lock(&self.scan);
         if job.as_ref().is_some_and(|j| j.handle.is_finished()) {
             let finished = job.take().expect("checked above");
+            let mut result = json!({
+                "running": false, "done": true, "state": "failed",
+                "seconds": finished.started.elapsed().as_secs(),
+            });
             let text = match finished.handle.join() {
-                Ok(Ok((r, suggested))) => format!(
-                    "Scan {}: {} entries, {} unreadable folders.{}",
-                    r.state,
-                    theme::count(r.entries),
-                    r.errors,
-                    suggested
-                        .map(|n| format!(" {n} in OMG Trash."))
-                        .unwrap_or_default(),
-                ),
+                Ok(Ok((r, suggested))) => {
+                    result["state"] = json!(r.state);
+                    result["progress"] = json!(r.entries);
+                    format!(
+                        "Scan {}: {} entries, {} unreadable folders.{}",
+                        r.state,
+                        theme::count(r.entries),
+                        r.errors,
+                        suggested
+                            .map(|n| format!(" {n} in OMG Trash."))
+                            .unwrap_or_default(),
+                    )
+                }
                 Ok(Err(error)) => format!("Scan failed: {error:#}"),
                 Err(_) => "Scan failed.".into(),
             };
-            return Ok(json!({ "running": false, "done": true, "message": text }));
+            result["message"] = text.into();
+            return Ok(result);
         }
         if let Some(j) = job.as_ref() {
             let raw = j.progress.load(Ordering::Relaxed);
@@ -763,9 +793,11 @@ fn standing_label(standing: &Standing, now: i64) -> String {
     }
 }
 
+fn basename(path: &[u8]) -> String {
+    theme::clean(path.rsplit(|&b| b == b'/').next().unwrap_or(path))
+}
+
 fn child_json(child: &Child, mark: Option<&worker::RowMark>) -> Value {
-    let name = theme::clean(&child.path);
-    let name = name.rsplit('/').next().unwrap_or(&name).to_string();
     let (state, why) = match mark {
         Some(worker::RowMark::Deletable) => ("deletable", None),
         Some(worker::RowMark::Regenerable) => ("regenerable", None),
@@ -775,13 +807,15 @@ fn child_json(child: &Child, mark: Option<&worker::RowMark>) -> Value {
     };
     json!({
         "p": hex(&child.path),
-        "name": name,
+        "name": basename(&child.path),
         "dir": child.kind == "directory",
         "bytes": child.allocated,
         "size": child.allocated_label(),
         "files": child.files,
+        "dirs": child.dirs,
         "newest": child.newest,
         "excluded": child.excluded,
+        "incomplete": child.incomplete,
         "mark": state,
         "why": why,
     })
@@ -793,12 +827,14 @@ fn finding_json(f: &Finding, path: String) -> Value {
         "p": hex(&f.entry.path),
         "path": path,
         "name": f.rule.name,
+        "dir": f.entry.kind == "directory",
         "category": f.rule.category,
         "tier": f.effective_tier,
         "bytes": f.estimate,
         "size": omg_core::bytes(f.estimate),
         "reason": brief(&f.reason),
         "detail": f.reason,
+        "side_effects": f.rule.side_effects,
         "regeneration": f.rule.regeneration,
         "warnings": f.rule.warnings,
         "changed": f.subtree.as_ref().map(|t| t.newest).filter(|n| *n > 0).unwrap_or(f.entry.modified_ns / 1_000_000_000),
@@ -826,7 +862,7 @@ fn plan_json(plan: &DeletePlan, undo: &[i64], at: impl Fn(&[u8]) -> String) -> V
         "keepable": !plan.keepable.is_empty(),
         "alone": plan.items.is_empty() && plan.requested.len() <= 1 && plan.alone.len() == 1,
         "with_protected": plan.with_protected,
-        "protected": plan.protected.iter().take(50).map(|p| at(p)).collect::<Vec<_>>(),
+        "protected": plan.protected.iter().map(|p| at(p)).collect::<Vec<_>>(),
         "protected_count": plan.protected.len(),
         "undo": undo.len(),
     })
@@ -996,6 +1032,118 @@ mod tests {
         );
         assert_eq!(server.handle(&cross).status, 403);
         assert!(!server.summary().unwrap()["auto_trash"].as_bool().unwrap());
+    }
+
+    #[test]
+    fn scan_status_distinguishes_completion_from_partial_and_cancelled_scans() {
+        let (server, _dir) = server();
+        for state in ["complete", "partial", "cancelled"] {
+            let report = ScanReport {
+                state: state.into(),
+                entries: 123,
+                ..ScanReport::default()
+            };
+            *lock(&server.scan) = Some(ScanJob {
+                progress: Arc::default(),
+                total: 0,
+                started: Instant::now(),
+                cancel: Arc::default(),
+                handle: std::thread::spawn(move || Ok((report, None))),
+            });
+            let status = loop {
+                let status = server.scan_status().unwrap();
+                if status["running"] == false {
+                    break status;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            };
+            assert_eq!(status["state"], state);
+            assert_eq!(status["progress"], 123);
+            assert!(status["seconds"].is_u64());
+        }
+    }
+
+    #[test]
+    fn browse_layout_persists_without_changing_cleanup_settings() {
+        let (server, _dir) = server();
+        let bearer = format!("Bearer {}", "t".repeat(64));
+        let auth = ("Authorization", bearer.as_str());
+        let settings = |body| post(&server, "/api/settings", &[auth], body).status;
+        let before = server.summary().unwrap();
+        assert_eq!(before["web_layout"], "ruler");
+        assert_eq!(settings(r#"{"web_layout":"map"}"#), 200);
+        assert_eq!(server.summary().unwrap()["web_layout"], "map");
+        assert_eq!(settings(r#"{"web_layout":"columns"}"#), 200);
+        assert_eq!(settings(r#"{"web_layout":"unknown"}"#), 400);
+        assert_eq!(settings(r#"{"web_layout":"map","auto_trash":false}"#), 400);
+        let reopened = Index::open(&server.state).unwrap();
+        assert_eq!(reopened.web_layout().unwrap(), "columns");
+        assert_eq!(
+            server.summary().unwrap()["auto_trash"],
+            before["auto_trash"]
+        );
+    }
+
+    #[test]
+    fn browse_distinguishes_excluded_folders_from_empty_ones() {
+        let (mut server, dir) = server();
+        server.home = server.state.parent().unwrap().join("home");
+        std::fs::create_dir_all(dir.path().join("home/project/empty")).unwrap();
+        std::fs::create_dir_all(dir.path().join("home/project/skip")).unwrap();
+        let options = ScanOptions {
+            root: server.home.clone(),
+            exclusions: vec![server.home.join("project").join("skip")],
+            workers: 1,
+            full: true,
+            publish_partial: false,
+        };
+        omg_core::scanner::scan(
+            &mut lock(&server.index),
+            &options,
+            Arc::default(),
+            Arc::default(),
+        )
+        .unwrap();
+        let folder = server.dir(b"project").unwrap();
+        assert_eq!(folder["total"]["incomplete"], false);
+        let rows = folder["children"].as_array().unwrap();
+        let empty = rows.iter().find(|r| r["name"] == "empty").unwrap();
+        assert_eq!(empty["p"], hex(b"project/empty"));
+        assert_eq!(
+            empty["path"],
+            Path::new("~")
+                .join("project")
+                .join("empty")
+                .display()
+                .to_string()
+        );
+        assert_eq!(empty["excluded"], false);
+        assert_eq!(empty["incomplete"], false);
+        let skipped = rows.iter().find(|r| r["name"] == "skip").unwrap();
+        assert_eq!(skipped["excluded"], true);
+        assert_eq!(skipped["size"], "not scanned");
+    }
+
+    #[test]
+    fn review_lists_every_protected_path_in_the_plan() {
+        let plan = DeletePlan {
+            fingerprint: "test".into(),
+            items: vec![],
+            denied: vec![],
+            estimated: 0,
+            created: 0,
+            keepable: vec![],
+            requested: vec![1],
+            alone: vec![],
+            with_protected: true,
+            protected: (0..60)
+                .map(|i| format!("release/{i}.pem").into_bytes())
+                .collect(),
+        };
+        let shown = plan_json(&plan, &[], theme::clean);
+        assert_eq!(shown["protected_count"], 60);
+        assert_eq!(shown["protected"].as_array().unwrap().len(), 60);
+        assert_eq!(shown["protected"][59], theme::clean(b"release/59.pem"));
     }
 
     #[test]

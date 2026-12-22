@@ -2,6 +2,71 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Web and terminal review checks (2026-12-22)
+
+Ran on macOS 27.2.1 arm64, APFS, Rust 1.95.0 and Node 22.23.4 from a clean worktree based on `0a37aec`, with the project build directory reused. The private sample home, state directories and test logs were under `$q`. The system temp path was resolved before running tests.
+
+```sh
+export TMPDIR=$(cd "$TMPDIR" && pwd -P)
+export OMG_REQUIRE_DISK_IMAGES=1
+cargo fmt --all -- --check
+node --check crates/omg-cli/src/web/assets/app.js
+git diff --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy --workspace --all-targets --no-default-features --locked -- -D warnings
+cargo test --workspace --locked --no-fail-fast
+cargo test --workspace --no-default-features --locked --no-fail-fast
+cp -c target/debug/omg "$q/omg-analysis"
+cargo build -p omg-cli --locked
+python3 -I -m unittest discover -s tests -p 'test_*.py' -v
+node --test packages/oh-my-gigabytes/test/release.test.js
+python3 scripts/qualify-delete.py --binary target/debug/omg --root "$TMPDIR" --report "$q/qualification.json"
+wc -c crates/omg-cli/src/web/assets/*
+```
+
+The default and analysis-only suites passed 235 and 149 tests respectively, each with one ignored screen preview. Five Unix PTY tests passed and three Windows-only tests skipped. The launcher suite passed 22 and skipped three. All seven throwaway APFS scenarios passed. The four embedded assets totalled 83,156 bytes. These checks do not qualify permanent deletion for release.
+
+Before and after the fixes, ran `cargo test -p omg-cli --locked --bin omg -- protected_paths_scroll review_lists_every_protected` and `cargo test -p omg-core --test cleanup --locked a_folder_with_more_protected_files`. All three failed before and passed after. The browser listed 50 of 60 paths and the terminal showed only six. The browser now lists all 60. Page Up and Page Down reach both ends of the terminal list while keeping Cancel selected. A folder containing 2,001 protected files no longer qualifies for the single-folder exception.
+
+With `HOME="$q/sample"`, `XDG_CONFIG_HOME="$q/config"` and `OMG_NO_UPDATE_CHECK=1`, ran `target/debug/omg --state-dir "$q/verified-state" scan --root "$HOME"` and `target/debug/omg --state-dir "$q/verified-state" web --no-open`. Repeated with `"$q/omg-analysis"` and `"$q/readonly-state"`. The final sample had 696 entries, eight findings and no unreadable folders. A local smoke script (`python3 -I "$q/exercise.py"`) checked 35 CLI invocations including dry runs, history, paging, mark and unmark, refused targets, themes, doctor and job status. It compared file names, sizes and modification times before and after and exercised the five terminal tabs, help and Options at 50 × 16, 80 × 24 and 140 × 40, plus the warning at 49 × 15.
+
+In the built-in browser the five views had no horizontal page overflow at widths of 320, 390, 768, 1,023, 1,512 and 2,560 CSS pixels. Checked both themes, three layouts, a reload, Unicode names, empty and excluded folders, keyboard selection, rescan and cancellation of single and bulk reviews. All findings reset both filters. The last of the first 500 entries stayed visible after resizing. For the same 503-child folder, `omg tree Lots --offset 500` returned the last three. Both auto-delete permission reviews were cancelled. `omg doctor --json` with the private state showed no registered job and auto delete off. No real schedule, Docker removal or live update was exercised. Windows and Linux browser rendering was not tested locally.
+
+## Full-height folder browser in `omg web` (2026-12-22)
+
+On macOS 27.2.1 arm64 with Rust 1.95.0 and Node 22.23.4, the following checks passed.
+
+```sh
+export TMPDIR=$(cd "$TMPDIR" && pwd -P)
+cargo fmt --all -- --check
+node --check crates/omg-cli/src/web/assets/app.js
+git diff --check
+cargo clippy -p omg-core -p omg-cli --all-targets --locked -- -D warnings
+cargo clippy -p omg-core -p omg-cli --all-targets --no-default-features --locked -- -D warnings
+cargo test -p omg-cli --bin omg --locked --quiet
+cargo test -p omg-cli --bin omg --no-default-features --locked --quiet
+cargo build -p omg-cli --locked
+wc -c crates/omg-cli/src/web/assets/*
+```
+
+The default build passed 50 unit tests and the analysis-only build passed 47. Both skipped the ignored terminal screen preview. The seven web tests include reopening the index after a layout change, rejecting invalid and mixed settings requests, and distinguishing excluded directories from empty ones. The four embedded files total 75,066 bytes before compression.
+
+With `s` a private temporary directory, `HOME="$s/home"`, `XDG_CONFIG_HOME="$s/config"` and `OMG_NO_UPDATE_CHECK=1`, ran `target/debug/omg --state-dir "$s/full" scan --root "$HOME"` and `target/debug/omg --state-dir "$s/full" web --no-open`. The sample contained 67 entries and eight findings. Checked all five views, both themes, category filtering, the three Browse layouts under Options and a reload. Opened and cancelled a one-item deletion review. No deletion was confirmed.
+
+In the built-in browser, Browse filled the window without horizontal page overflow at widths from 320 to 2,560 CSS pixels. At 1,512 × 900 the header began at y = 0 and the footer ended at y = 900. At widths 390 and 1,512 the Developer button and list item had identical bounds. Hit tests over the folder icon, middle, chevron and right edge resolved to that same button. Double-click opened the folder and the left arrow returned to its row.
+
+With a separate synthetic home containing 501 sample projects and a nested long path, ran `HOME="$s/stress" target/debug/omg --state-dir "$s/stress-state" web --no-open` and used Start scan. The list showed the first 500 items. Its last selected row stayed visible through layout switches and resizes from 390 × 813 to 2,560 × 1,440. This was a functional check. Frame times, other browsers, native Linux and Windows, and permanent deletion were not tested in this pass.
+
+For the subsequent Overview capacity ruler and animated footer folder on the same Mac, reran `node --check crates/omg-cli/src/web/assets/app.js`, `git diff --check`, `TMPDIR=$(cd "$TMPDIR" && pwd -P) cargo test -p omg-cli --bin omg --locked web::` (7 passed), `cargo build -p omg-cli --locked` and `wc -c crates/omg-cli/src/web/assets/*` (76,977 bytes). Reopened the private profile with the same web command. Checked light and dark themes. At 320, 557 and 1,512 CSS pixels wide, visible labels aligned with the scale to the nearest pixel. At 1,512 × 900 the fill covered 16.5004% of the scale for 16.5008% reported usage. The footer icon moved while the status text stayed at x = 60.83 px. The reduced-motion rule was reviewed in source only.
+
+The footer now uses the box, tilted lid and three blocks from OMG's logo. On the same Mac, `git diff --check`, `TMPDIR=$(cd "$TMPDIR" && pwd -P) cargo test -p omg-cli --bin omg --locked web::` (7 passed) and `cargo build -p omg-cli --locked` passed. `wc -c crates/omg-cli/src/web/assets/*` reported 77,615 bytes. With the same private profile and web command, checked the icon in both themes in the built-in browser. At 652 × 776 the status text still began at x = 33 px to the nearest pixel. The logo and blocks had 1.8 s loops and the eyes a 3.6 s loop. Reduced motion was not tested on the device.
+
+For the smaller header wordmark on the same Mac, `git diff --check`, `TMPDIR=$(cd "$TMPDIR" && pwd -P) cargo test -p omg-cli --bin omg --locked web::` (7 passed) and `cargo build -p omg-cli --locked` passed. With the same private profile and web command, the built-in browser measured a 52.7 px mark inside the original 62 px link at 1,512 × 900. The gap before Overview grew from 33.3 to 42.6 px and the tab stayed at x = 136.1 px. At 390 × 818 the mark measured 40.8 px inside the original 48 px link. Scan completed with 67 entries and no unreadable folders before the first progress check. The longer animation preview used simulated counts. Other browsers were not tested.
+
+For the adaptive scan mascot, reran the command block above on the same Mac. The default build passed 51 unit tests and the analysis-only build passed 48, each with one ignored terminal preview. The eight web tests include checking the final state, count and time returned for completed, partial and cancelled scans. Embedded assets totaled 81,855 bytes.
+
+With the same private profile and web command, clicked Scan in the built-in browser at 320 × 663 and 1,512 × 900. The 67-entry scan finished with no unreadable folders. During the finish animation the fill ended at x = 84 and 466 px respectively, inside the logo bounds of 72 to 100 and 455 to 482 px. The scan strip then disappeared. A replay with simulated counts measured 0.8 s walking and 0.34 s running cycles. On a first scan the replay showed a moving marker without a fill or percentage. A temporary check (`node "$s/scan-pace.cjs"`) exercised the page functions with simulated progress, including changes of pace, boundary turns, dismissal, reduced motion and skipping the finish animation after cancellation, partial results or failure. Long scans, cancellation and the system reduced-motion setting were not exercised live.
+
 ## A folder with key or database files deleted on its own (2026-12-13)
 
 Deleting `~/omg-release/beta2` reported "Deleted 0 item(s)" with "1 skipped: contains a protected item (.../release-public.pem)". The review only looked for protected folder names, so the plan looked deletable and the delete then refused the key file inside. Now:
