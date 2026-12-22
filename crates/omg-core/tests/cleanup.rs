@@ -3640,6 +3640,26 @@ fn a_folder_with_key_or_database_files_is_refused_up_front_and_deletable_on_its_
 }
 
 #[test]
+fn a_folder_with_more_protected_files_than_the_review_limit_stays_refused() {
+    let (home, state) = setup();
+    let h = home.path();
+    let folder = h.join("releases");
+    fs::create_dir(&folder).unwrap();
+    for i in 0..2001 {
+        fs::write(folder.join(format!("{i}.pem")), b"key").unwrap();
+    }
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    index.mark(b"releases", 1, h).unwrap();
+    let id = id_of(&index, b"releases");
+    let plan = index.prepare_delete(&[id], h).unwrap();
+    assert!(plan.items.is_empty() && plan.alone.is_empty());
+    assert!(plan.denied[0].1.contains("too many protected files"));
+    assert!(index.prepare_delete_alone(id, h).is_err());
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 2001);
+}
+
+#[test]
 fn folders_with_protected_files_selected_together_are_all_kept() {
     let (home, state) = setup();
     let h = home.path();

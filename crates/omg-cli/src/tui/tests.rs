@@ -268,6 +268,7 @@ fn nested_folders_show_names_and_one_crumb_per_folder() {
 #[test]
 fn delete_confirmation_defaults_to_cancel_and_shows_warnings() {
     let menu = Menu {
+        page: Default::default(),
         title: "Delete permanently?".into(),
         body: vec![
             (
@@ -318,6 +319,7 @@ fn wrapped_dialog_lines_keep_their_margin() {
                 background, without asking each time, and checks each one again first.";
     let state = AppState {
         menu: Some(Menu {
+            page: Default::default(),
             title: "Allow auto delete?".into(),
             body: vec![(long.into(), Tone::Normal)],
             choices: vec![Choice {
@@ -894,6 +896,7 @@ fn long_dialog_text_never_hides_the_choices() {
     for (width, height) in [(80u16, 24u16), (100, 30), (140, 40), (60, 20)] {
         let state = AppState {
             menu: Some(Menu {
+                page: Default::default(),
                 title: "Cannot delete this whole".into(),
                 body: vec![
                     (
@@ -1281,6 +1284,37 @@ fn a_folder_with_protected_files_offers_a_delete_on_its_own_and_lists_them() {
         "{body}"
     );
     assert!(body.contains("release-public.pem"), "{body}");
+}
+
+#[test]
+fn protected_paths_scroll_without_changing_the_default_choice() {
+    let (mut app, _rx) = test_app();
+    let mut plan = plan_of(vec![piece(7, "release")], vec![], vec![]);
+    plan.with_protected = true;
+    plan.protected = (0..60)
+        .map(|i| format!("release/{i}.pem").into_bytes())
+        .collect();
+    app.confirm_delete(plan, vec![7]);
+    let page = |app: &mut App, key| {
+        app.handle_key(event::KeyEvent::new(key, KeyModifiers::NONE))
+            .unwrap();
+        draw(&app.state, 80, 20)
+    };
+    let first = draw(&app.state, 80, 20);
+    assert!(first.contains("0.pem") && first.contains("PgDn"), "{first}");
+    let mut last = first.clone();
+    for _ in 0..12 {
+        last = page(&mut app, KeyCode::PageDown);
+    }
+    assert!(
+        last.contains("59.pem") && last.contains("1. Cancel"),
+        "{last}"
+    );
+    assert_eq!(app.state.menu.as_ref().unwrap().cursor, 0);
+    for _ in 0..12 {
+        last = page(&mut app, KeyCode::PageUp);
+    }
+    assert_eq!(last, first);
 }
 
 /// Several folders with protected files never offer the delete on its own.
