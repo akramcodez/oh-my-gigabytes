@@ -242,6 +242,11 @@ fn old_projects_go_with_their_env_and_key_files_but_nothing_else_does() {
         .unwrap();
     assert!(!h.join("old").exists(), "{:?}", report.skipped);
     assert_eq!(report.skipped.len(), 3, "{:?}", report.skipped);
+    // A parallel test's child can briefly inherit the first delete's lock before exec.
+    omg_core::index::lock_wait(state.path(), "cleanup.lock", omg_core::index::LOCK_WAIT)
+        .unwrap()
+        .unlock()
+        .unwrap();
     // Dependencies of a recent project go even with an env file inside.
     index.mark(b"recent/node_modules", 1, h).unwrap();
     let plan = index

@@ -628,13 +628,12 @@ impl Server {
             }));
         }
         drop(job);
-        if omg_core::index::lock_held(&self.state, "scan.lock") {
-            let other = lock(&self.index).running_scan()?;
+        if let Some(other) = lock(&self.index).running_scan()? {
             return Ok(json!({
                 "running": false,
                 "other": true,
-                "progress": other.as_ref().map(|o| o.progress),
-                "total": other.as_ref().map(|o| o.estimated_total),
+                "progress": other.progress,
+                "total": other.estimated_total,
             }));
         }
         Ok(json!({ "running": false }))
@@ -645,11 +644,11 @@ impl Server {
         if job.is_some() {
             bail!("A scan is already running.");
         }
-        if omg_core::index::lock_held(&self.state, "scan.lock") {
-            bail!("Another scan is running.");
-        }
         let (mut options, total) = {
             let index = lock(&self.index);
+            if index.running_scan()?.is_some() {
+                bail!("Another scan is running.");
+            }
             let options = index.options()?.unwrap_or(ScanOptions {
                 root: platform::home()?,
                 workers: 2,
@@ -902,7 +901,7 @@ mod tests {
 
     const ORIGIN: &str = "http://127.0.0.1:4100";
 
-    fn server() -> (Server, tempfile::TempDir) {
+    fn private_index() -> (Index, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         #[cfg(unix)]
         let state = std::fs::canonicalize(dir.path()).unwrap().join("state");
@@ -916,9 +915,16 @@ mod tests {
         }
         #[cfg(windows)]
         omg_core::platform::windows_state::protect(&state).unwrap();
-        let index = Index::open(&state).unwrap();
-        let server = Server::new(index, 4100, "c".repeat(64), "t".repeat(64)).unwrap();
-        (server, dir)
+        (Index::open(&state).unwrap(), dir)
+    }
+
+    fn test_server(index: Index) -> Server {
+        Server::new(index, 4100, "c".repeat(64), "t".repeat(64)).unwrap()
+    }
+
+    fn server() -> (Server, tempfile::TempDir) {
+        let (index, dir) = private_index();
+        (test_server(index), dir)
     }
 
     #[test]
@@ -1084,26 +1090,45 @@ mod tests {
         );
     }
 
-    #[test]
-    fn browse_distinguishes_excluded_folders_from_empty_ones() {
-        let (mut server, dir) = server();
-        server.home = server.state.parent().unwrap().join("home");
+    fn scanned_project() -> (Index, tempfile::TempDir) {
+        let (mut index, dir) = private_index();
+        let home = index.state.parent().unwrap().join("home");
         std::fs::create_dir_all(dir.path().join("home/project/empty")).unwrap();
         std::fs::create_dir_all(dir.path().join("home/project/skip")).unwrap();
         let options = ScanOptions {
-            root: server.home.clone(),
-            exclusions: vec![server.home.join("project").join("skip")],
+            exclusions: vec![home.join("project").join("skip")],
+            root: home,
             workers: 1,
             full: true,
             publish_partial: false,
         };
-        omg_core::scanner::scan(
-            &mut lock(&server.index),
-            &options,
-            Arc::default(),
-            Arc::default(),
-        )
-        .unwrap();
+        omg_core::scanner::scan(&mut index, &options, Arc::default(), Arc::default()).unwrap();
+        (index, dir)
+    }
+
+    #[test]
+    fn housekeeping_is_not_another_scan() {
+        let (index, _dir) = scanned_project();
+        index.set_auto_trash(false).unwrap();
+        assert_eq!(
+            index.options().unwrap().unwrap().root,
+            index.state.parent().unwrap().join("home")
+        );
+        let owner = omg_core::index::lock(&index.state, "scan.lock").unwrap();
+        let server = test_server(index);
+        assert_eq!(server.scan_status().unwrap(), json!({ "running": false }));
+        server.start_scan(true).unwrap();
+        drop(owner);
+        let job = lock(&server.scan).take().unwrap();
+        let (report, _) = job.handle.join().unwrap().unwrap();
+        assert_eq!(report.state, "complete");
+    }
+
+    #[test]
+    fn browse_distinguishes_excluded_folders_from_empty_ones() {
+        let (index, _dir) = scanned_project();
+        let mut server = test_server(index);
+        server.home = server.state.parent().unwrap().join("home");
         let folder = server.dir(b"project").unwrap();
         assert_eq!(folder["total"]["incomplete"], false);
         let rows = folder["children"].as_array().unwrap();
