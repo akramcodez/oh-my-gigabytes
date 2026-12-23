@@ -2,6 +2,12 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Permanent deletion release checks (2026-12-23)
+
+On Apple silicon, macOS 27.2.1 (Darwin 27.2.0), APFS, Rust 1.95.0 and Node 22.23.4, tested the CLI sources at `cf982a8` with a canonical `TMPDIR`, `OMG_REQUIRE_DISK_IMAGES=1` and `OMG_NO_UPDATE_CHECK=1`. Ran `cargo fmt --all -- --check`, `node --check crates/omg-cli/src/web/assets/app.js`, `cargo clippy -p omg-cli --all-targets --locked -- -D warnings` and `cargo test -p omg-cli --locked`. Repeated Clippy and tests with `--no-default-features`. Both passed, with 68 and 64 tests respectively. After `cargo build -p omg-cli --locked`, `python3 -I -m unittest discover -s tests -p 'test_*.py' -v` passed five terminal tests and skipped three Windows tests.
+
+Used `scripts/assemble-release.js` with `--variant full --target darwin-arm64 --version 0.4.0`, the debug binary and a disposable signing key. Packed and installed the private offline wrapper with npm into a temporary prefix containing spaces. The launcher printed `omg 0.4.0`. Ran `python3 -I scripts/qualify-delete.py --binary "$prefix/lib/node_modules/oh-my-gigabytes/vendor/darwin-arm64/omg" --root "$q" --report "$q/signed.json"` in disposable homes. All eight scenarios passed with no skips, including Web API cancel, confirm and rescan. Binary SHA-256 was `03be45541f2bf7741dc8e2c55f36614b01876cd2c8a935012f936b22d1c00874`. Browser rendering, the final production-signed install, upgrade and [hardware checks](release.md#not-passed-yet) remain outstanding.
+
 ## Web mode default theme (2026-12-23)
 
 On macOS 27.2.1 with Node 22.23.4, ran `node --check crates/omg-cli/src/web/assets/app.js`. A one-off Node VM check of `theme()` and `applyTheme()` passed eight combinations of light and dark system preferences with no saved choice, Light, Dark or Auto. It checked the theme attribute, icon URL and toggle title. In `website`, ran `node scripts/web-playground.mjs` and `node --test scripts/playground.test.mjs` (2 passed). Browser rendering was not tested for this change.
