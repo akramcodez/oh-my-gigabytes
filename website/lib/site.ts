@@ -4,7 +4,7 @@ export const CREATOR_URL = "https://github.com/akramcodez";
 export const CREATOR_NAME = "Sk Akram";
 export const CREATOR_SITE = "https://akramcodez.com";
 export const NPM = "https://www.npmjs.com/package/oh-my-gigabytes";
-export const VERSION = "0.3.0";
+export const VERSION = "0.4.0";
 // Last real content change of the home page and docs, for the sitemap.
 export const UPDATED = "2026-12-23";
 export const INSTALL = "npm install -g oh-my-gigabytes";
