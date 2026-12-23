@@ -152,6 +152,14 @@ fn protected_outside_home_and_replaced_targets_are_never_deleted() {
     );
 }
 
+fn wait_for_cleanup(state: &Path) {
+    // A parallel test's child can briefly inherit the first delete's lock before exec.
+    omg_core::index::lock_wait(state, "cleanup.lock", omg_core::index::LOCK_WAIT)
+        .unwrap()
+        .unlock()
+        .unwrap();
+}
+
 #[test]
 fn active_repos_lock_but_build_folders_and_stale_repos_are_deletable() {
     let (home, state) = setup();
@@ -195,6 +203,7 @@ fn active_repos_lock_but_build_folders_and_stale_repos_are_deletable() {
     assert_eq!(report.deleted.len(), 1, "{:?}", report.skipped);
     assert!(!h.join("proj/target").exists() && h.join("proj/.git/HEAD").exists());
 
+    wait_for_cleanup(state.path());
     // A repository untouched for 60 days can be deleted as a whole, .git included.
     assert!(
         matches!(index.mark(b"old", 1, h).unwrap(), Gate::Warn(w) if w.contains("untouched for"))
@@ -247,11 +256,7 @@ fn old_projects_go_with_their_env_and_key_files_but_nothing_else_does() {
         .unwrap();
     assert!(!h.join("old").exists(), "{:?}", report.skipped);
     assert_eq!(report.skipped.len(), 3, "{:?}", report.skipped);
-    // A parallel test's child can briefly inherit the first delete's lock before exec.
-    omg_core::index::lock_wait(state.path(), "cleanup.lock", omg_core::index::LOCK_WAIT)
-        .unwrap()
-        .unlock()
-        .unwrap();
+    wait_for_cleanup(state.path());
     // Dependencies of a recent project go even with an env file inside.
     index.mark(b"recent/node_modules", 1, h).unwrap();
     let plan = index
@@ -331,7 +336,7 @@ fn scans_suggest_caches_and_large_files_and_respect_dismissal() {
 
     // Removing a suggestion keeps it dismissed across later scans.
     index.unmark(marked[0].id).unwrap();
-    index.suggest(h).unwrap();
+    assert_eq!(index.suggest(h).unwrap(), 0);
     let after = index.marked().unwrap();
     assert!(after.is_empty(), "a dismissed suggestion is not re-added");
     // It comes back once it has doubled since it was removed.
@@ -964,6 +969,8 @@ fn a_cache_with_protected_names_inside_can_be_deleted_around_them() {
     cache_with_credentials_folder(h);
     let mut index = Index::open(state.path()).unwrap();
     scan(&mut index, h);
+    index.suggest(h).unwrap();
+    assert!(!suggested(&index).contains(&b".cache/uv".to_vec()));
     index.mark(b".cache/uv", 1, h).unwrap();
     let id = id_of(&index, b".cache/uv");
 
@@ -1403,7 +1410,7 @@ fn write_bytes(path: &Path, bytes: usize) {
     fs::write(path, vec![7u8; bytes]).unwrap();
 }
 
-/// Every finding that is not protected, which is what a scan adds to OMG Trash.
+/// Findings that passed the top-level policy check.
 fn unprotected(index: &Index, h: &Path) -> Vec<Vec<u8>> {
     let mut all: Vec<Vec<u8>> = index
         .findings_in(1000, 0, false, h)
@@ -1645,6 +1652,49 @@ fn large_tool_caches_and_models_are_found_and_only_caches_are_suggested() {
         sorted_suggested(&index),
         vec![b".lmstudio/models".to_vec(), b".m2/repository".to_vec()]
     );
+}
+
+#[test]
+fn bulk_and_individual_review_agree_on_transcripts_and_project_dependencies() {
+    let (home, state) = setup();
+    let h = home.path();
+    let old = [
+        ".claude/projects/demo/old.jsonl",
+        ".codex/sessions/2026/01/02/rollout-old.jsonl",
+    ];
+    let keep = [
+        ".claude/projects/demo/memory/notes.jsonl",
+        ".codex/sessions/2026/01/02/rollout-recent.jsonl",
+        "project/package.json",
+        "project/src/index.js",
+    ];
+    for path in old.into_iter().chain(keep) {
+        write_bytes(&h.join(path), 2 << 20);
+    }
+    age_for(h, &old, 10);
+    age_for(h, &keep[..1], 10);
+    write_bytes(&h.join("project/node_modules/pkg/.env.local"), 10);
+    write_bytes(&h.join("project/node_modules/pkg/index.js"), 2 << 20);
+    age(&h.join("project"), days_ago(90));
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    assert_eq!(index.suggest(h).unwrap(), 3);
+    let paths = [old[0], old[1], "project/node_modules"];
+    let ids = paths.map(|path| id_of(&index, path.as_bytes()));
+    for id in ids {
+        let single = index.prepare_delete(&[id], h).unwrap();
+        assert_eq!(single.items.len(), 1);
+        assert_eq!(single.items[0].id, id);
+        index.discard_plan(&single.fingerprint);
+    }
+    let plan = index.prepare_delete(&ids, h).unwrap();
+    assert_eq!(plan.items.len(), 3);
+    let report = index
+        .delete_permanently(&plan, &plan.fingerprint.clone(), h)
+        .unwrap();
+    assert_eq!(report.deleted.len(), 3, "{:?}", report.skipped);
+    assert!(paths.iter().all(|p| !h.join(p).exists()));
+    assert!(keep.iter().all(|p| h.join(p).exists()));
 }
 
 #[test]
@@ -2140,8 +2190,7 @@ fn apps_untouched_for_five_months_are_listed_from_1_gib_and_deletable_in_a_confi
     scan(&mut index, h);
     index.suggest(h).unwrap();
     let old = relative(h, &area.join("OldApp"));
-    assert_eq!(sorted_suggested(&index), unprotected(&index, h));
-    assert!(suggested(&index).contains(&old));
+    assert!(suggested(&index).is_empty());
     let listed: Vec<Vec<u8>> = index
         .findings_in(1000, 0, false, h)
         .unwrap()
@@ -2603,10 +2652,12 @@ fn copilot_cursor_and_gemini_sessions_come_from_store_rules() {
         found,
         vec![
             b".copilot/session-state/old-id".to_vec(),
-            b".cursor/chats/0a1b/chat-1".to_vec(),
             b".gemini/tmp/project-hash/chats/session-2026-01-01.json".to_vec(),
         ]
     );
+    let chat_path = b".cursor/chats/0a1b/chat-1";
+    index.mark(chat_path, 2 << 20, h).unwrap();
+    found.push(chat_path.to_vec());
     let ids: Vec<i64> = found.iter().map(|p| id_of(&index, p)).collect();
     let plan = index.prepare_delete(&ids, h).unwrap();
     assert_eq!(plan.items.len(), 2, "sessions of every tool go in one plan");
@@ -3155,7 +3206,7 @@ fn data_of_removed_apps_is_listed_and_data_of_installed_ones_is_not() {
         findings_of(&index, h, "app_leftovers"),
         vec![b"Library/Application Support/com.omgvanishedvendor.vanishedtool".to_vec()]
     );
-    assert_eq!(sorted_suggested(&index), unprotected(&index, h));
+    assert!(suggested(&index).is_empty());
 }
 
 #[test]
@@ -3604,9 +3655,15 @@ fn application_caches_go_to_omg_trash_and_other_app_data_is_listed_with_a_warnin
     );
     let mut trash = suggested(&index);
     trash.sort();
-    assert_eq!(
-        trash,
-        vec![at("Cache"), at("Partitions/main/Code Cache"), at("backups")]
+    assert_eq!(trash, vec![at("Cache"), at("Partitions/main/Code Cache")]);
+    index.mark(&at("backups"), 120 << 20, h).unwrap();
+    index.suggest(h).unwrap();
+    assert!(
+        index
+            .marked()
+            .unwrap()
+            .iter()
+            .any(|m| m.path == at("backups") && m.source == "user")
     );
     if cfg!(target_os = "macos") {
         let item = index
@@ -3629,6 +3686,29 @@ fn release_folder(h: &Path, name: &str) {
     fs::write(h.join(name).join("omg.tgz"), vec![7u8; 9000]).unwrap();
     fs::write(h.join(name).join("signed/release-public.pem"), b"key").unwrap();
     fs::write(h.join(name).join("signed/cache.db"), b"db").unwrap();
+}
+
+#[test]
+fn a_refused_parent_never_hides_an_eligible_dependency_in_a_bulk_plan() {
+    let (home, state) = setup();
+    let h = home.path();
+    release_folder(h, "app");
+    write_bytes(&h.join("app/node_modules/lib/index.js"), 128);
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    let parent = b"app";
+    let child = b"app/node_modules";
+    index.mark(parent, 1, h).unwrap();
+    index.mark(child, 128, h).unwrap();
+    let (parent, child) = (id_of(&index, parent), id_of(&index, child));
+    for ids in [[child, parent], [parent, child]] {
+        let plan = index.prepare_delete(&ids, h).unwrap();
+        assert_eq!(plan.alone, vec![parent]);
+        assert_eq!(plan.items.len(), 1);
+        assert_eq!(plan.items[0].id, child);
+        assert!(!plan.with_protected);
+        index.discard_plan(&plan.fingerprint);
+    }
 }
 
 #[test]

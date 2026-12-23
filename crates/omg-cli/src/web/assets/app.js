@@ -807,23 +807,34 @@ async function reviewPlan(body) {
   }
   for (;;) {
     state.pendingReview = plan.fingerprint;
-    if (plan.whole_refused) {
+    const individual = new Set(plan.individual);
+    if (plan.keepable || individual.size) {
       const choice = await dialog((done) => [
-        h("h3", {}, "Cannot delete this whole"),
-        h("p", {}, "It holds protected items."),
-        list(plan.skipped.slice(0, 6).map((s) => [s.path, s.why])),
+        h("h3", {}, plan.whole_refused ? "Cannot delete this whole" : "Review protected folders"),
+        plan.keepable ? h("p", {}, "Cache and build folders can be cleaned while keeping protected items in place.") : null,
+        individual.size ? h("p", {}, "Choose a folder to review it separately. Its protected files require an extra confirmation.") : null,
+        individual.size ? list(state.summary.marked.filter((item) => individual.has(item.id))
+          .map((item) => [item.path, button("Review…", () => done(item.id), "small")])) : null,
+        list(plan.skipped.map((s) => [s.path, s.why])),
         h("div", { class: "buttons" },
           button("Cancel", () => done(null), "ghost"),
+          plan.count ? button(`Review ${plural(plan.count, "item")}…`, () => done("regular")) : null,
           plan.keepable ? button("Delete all but protected…", () => done("keep"), "primary") : null),
       ]);
-      if (choice !== "keep") return cancel(plan);
-      try {
-        plan = await api("/api/delete/keeping", { fingerprint: plan.fingerprint });
-      } catch (error) {
-        toast(error.message, true);
-        return refresh();
+      if (individual.has(choice)) {
+        await cancel(plan, true);
+        return reviewPlan({ ids: [choice] });
       }
-      continue;
+      if (choice === "keep") {
+        try {
+          plan = await api("/api/delete/keeping", { fingerprint: plan.fingerprint });
+        } catch (error) {
+          toast(error.message, true);
+          return refresh();
+        }
+        continue;
+      }
+      if (choice !== "regular") return cancel(plan);
     }
     if (plan.alone) {
       const choice = await dialog((done) => [

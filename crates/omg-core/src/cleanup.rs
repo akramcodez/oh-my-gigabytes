@@ -204,8 +204,7 @@ pub const AGED_CATEGORIES: [&str; 4] =
 /// Signed release builds and environments that often cannot be rebuilt exactly: auto delete never
 /// takes them.
 pub const AGED_LISTED_ONLY: [&str; 2] = ["xcode_archives", "conda_envs"];
-/// Risky or personal categories: a scan adds them to OMG Trash like everything else not protected
-/// (owner decision 2026-12-06), but auto delete never takes them.
+/// Risky or personal categories that auto delete never takes.
 pub const LISTED_ONLY_CATEGORIES: [&str; 10] = [
     "agent_worktrees",
     "app_data",
@@ -967,11 +966,14 @@ impl Index {
         home: &Path,
         source: &str,
     ) -> Result<Gate> {
-        let (_, root, root_raw) = self.scope()?;
+        let (scan, root, root_raw) = self.scope()?;
         let entry = self
             .entry(path)?
             .ok_or_else(|| anyhow::anyhow!("not in the current index; rescan first"))?;
-        let verdict = self.verdict_for(&entry, home)?.gate;
+        let Verdict {
+            gate: verdict,
+            kind,
+        } = self.verdict_for(&entry, home)?;
         let warning = match &verdict {
             Gate::Denied(reason) => bail!("cannot add to OMG Trash: {reason}"),
             Gate::Warn(text) => Some(text.clone()),
@@ -999,8 +1001,22 @@ impl Index {
         };
         // Auto delete measures growth from the indexed size, whatever size the caller showed.
         let baseline = i64::try_from(if entry.kind == "directory" {
-            self.subtree(&entry.path)?
-                .map_or(allocated, |t| t.allocated.max(allocated))
+            let totals = self.subtree(&entry.path)?;
+            if source == "auto" {
+                let Some(t) = &totals else {
+                    bail!("folder totals unavailable");
+                };
+                if t.incomplete
+                    || !self
+                        .sensitive_inside(scan, path, PROTECTED_LIMIT)?
+                        .is_empty()
+                    || (t.protected > 0
+                        && !self.protected_inside(scan, &root, path, kind)?.0.is_empty())
+                {
+                    bail!("folder requires individual review");
+                }
+            }
+            totals.map_or(allocated, |t| t.allocated.max(allocated))
         } else {
             entry.allocated.max(allocated)
         })?;
@@ -1021,10 +1037,10 @@ impl Index {
         }
         Ok(verdict)
     }
-    /// Add regenerable findings (tool caches, dependency folders of stale projects) to OMG Trash
-    /// as suggestions (never large files, never anything a gate denies). Returns how many are listed after the refresh.
+    /// Refresh automatic suggestions without changing the user's own additions.
     pub fn suggest(&self, home: &Path) -> Result<usize> {
-        let (scan, _, root_raw) = self.scope()?;
+        let (scan, root, root_raw) = self.scope()?;
+        let app_roots = crate::catalog::app_data_parents(home);
         // Suggestions whose folder vanished from the index are stale.
         let saved: Vec<(i64, Vec<u8>)> = {
             let mut statement = self.db.prepare(
@@ -1043,11 +1059,19 @@ impl Index {
                 self.db.execute("DELETE FROM marked WHERE id=?", [id])?;
             }
         }
-        let mut listed = 0;
         let mut suggested: Vec<Vec<u8>> = Vec::new();
         for finding in self.findings_in(1000, 0, false, home)? {
-            // Everything not protected (owner decision 2026-12-06). Listing is not deleting: every
-            // item still goes through a confirmed plan, and auto delete has its own limits.
+            // A generic size or growth finding must not put application data back in Trash.
+            let category = finding.rule.category.as_str();
+            if matches!(category, "app_data" | "unused_apps" | "app_leftovers")
+                || (LISTED_ONLY_CATEGORIES.contains(&category)
+                    && app_roots.iter().any(|area| {
+                        platform::path(&finding.entry.path)
+                            .is_ok_and(|path| root.join(path).starts_with(area))
+                    }))
+            {
+                continue;
+            }
             // Output of a project worked on this week is still in use and rebuilding it costs time,
             // but past `ACTIVE_OUTPUT_MIN_BYTES` the space is worth more than the rebuild.
             let in_use = finding.estimate < crate::catalog::ACTIVE_OUTPUT_MIN_BYTES
@@ -1065,7 +1089,6 @@ impl Index {
                 .upsert_marked(&finding.entry.path, finding.estimate, home, "auto")
                 .is_ok()
             {
-                listed += 1;
                 suggested.push(finding.entry.path.clone());
             }
         }
@@ -1084,7 +1107,7 @@ impl Index {
         for id in stale {
             self.db.execute("DELETE FROM marked WHERE id=?", [id])?;
         }
-        Ok(listed)
+        Ok(self.marked()?.len())
     }
     /// Whether scans add cache suggestions to OMG Trash (default: on).
     pub fn auto_trash(&self) -> Result<bool> {
@@ -1241,7 +1264,6 @@ impl Index {
                 denied.push((item.path.clone(), UNRECORDED_BIRTH.into()));
                 continue;
             }
-            items.retain(|i| !policy::inside(&i.path, &item.path, true));
             match self.entry(&item.path)? {
                 Some(entry) => {
                     let verdict = self.verdict_for(&entry, home)?;
@@ -1325,6 +1347,8 @@ impl Index {
                         }
                         continue;
                     }
+                    // Only an accepted parent can replace a selected child.
+                    items.retain(|i| !policy::inside(&i.path, &item.path, true));
                     items.push(Marked {
                         warning,
                         ..item.clone()

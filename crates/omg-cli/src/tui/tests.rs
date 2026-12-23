@@ -1246,9 +1246,8 @@ fn protected_paths_scroll_without_changing_the_default_choice() {
     assert_eq!(last, first);
 }
 
-/// Several folders with protected files never offer the delete on its own.
 #[test]
-fn several_folders_with_protected_files_do_not_offer_it() {
+fn several_folders_with_protected_files_never_offer_a_bulk_override() {
     let (mut app, _rx) = test_app();
     let mut plan = plan_of(
         vec![],
@@ -1268,6 +1267,46 @@ fn several_folders_with_protected_files_do_not_offer_it() {
                 .all(|c| !c.label.starts_with("Delete it with"))
         );
     }
+}
+
+#[test]
+fn bulk_review_starts_a_fresh_check_for_only_the_chosen_folder() {
+    if !super::delete_available() {
+        return;
+    }
+    let (mut app, rx) = test_app();
+    let mut summary = summary_with_marked(b"first");
+    summary
+        .marked
+        .extend((2..=7).map(|id| piece(id, &format!("folder-{id}"))));
+    app.state.summary = Some(Box::new(summary));
+    let mut plan = plan_of(vec![piece(8, "ordinary")], vec![], vec![9]);
+    plan.alone = (1..=7).collect();
+    plan.requested = (1..=9).collect();
+    app.confirm_delete(plan, vec![]);
+    let pick = |app: &mut App, label: &str| {
+        let menu = app.state.menu.as_ref().unwrap();
+        assert_eq!(menu.cursor, 0);
+        assert_eq!(menu.choices[0].label, "Cancel");
+        let index = menu
+            .choices
+            .iter()
+            .position(|c| c.label.starts_with(label))
+            .unwrap();
+        let digit = char::from_digit(index as u32 + 1, 10).unwrap();
+        app.handle_key(event::KeyEvent::new(
+            KeyCode::Char(digit),
+            KeyModifiers::NONE,
+        ))
+        .unwrap();
+    };
+    pick(&mut app, "Review folders individually");
+    assert!(matches!(rx.try_recv(), Ok(Request::DiscardPlan(f)) if f == "fingerprint"));
+    pick(&mut app, "More folders");
+    pick(&mut app, "First folders");
+    pick(&mut app, "folder-5");
+    assert!(matches!(rx.try_recv(), Ok(Request::PrepareDelete(ids)) if ids == [5]));
+    assert!(rx.try_recv().is_err());
 }
 
 #[test]

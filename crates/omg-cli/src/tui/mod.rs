@@ -234,6 +234,12 @@ pub enum Action {
         undo: Vec<i64>,
         discard: String,
     },
+    ReviewFolders {
+        ids: Vec<i64>,
+        offset: usize,
+        discard: Option<String>,
+    },
+    ReviewFolder(i64),
     AcknowledgePreview,
     ToggleAutoTrash,
     CycleTheme,
@@ -669,10 +675,16 @@ impl App {
         let alone = (plan.items.is_empty() && plan.requested.len() <= 1)
             .then(|| plan.alone.first().copied())
             .flatten();
+        let separate_only = plan.items.is_empty() && !plan.alone.is_empty();
         let mut body = vec![if alone.is_some() {
             (
                 "holds key, credential or database files; a bigger delete never takes them"
                     .to_string(),
+                Tone::Warn,
+            )
+        } else if separate_only {
+            (
+                "No folders can be deleted whole together.".into(),
                 Tone::Warn,
             )
         } else if whole_refused {
@@ -721,7 +733,7 @@ impl App {
                 ));
             }
         }
-        for (path, reason) in skipped.iter().take(4) {
+        for (path, reason) in skipped {
             body.push((
                 format!("skipped {}: {reason}", theme::clean(path)),
                 Tone::Warn,
@@ -737,6 +749,16 @@ impl App {
                 Tone::Warn,
             ));
         }
+        let review = (alone.is_none() && !plan.alone.is_empty()).then(|| Choice {
+            label: format!("Review folders individually ({})…", plan.alone.len()),
+            key: None,
+            action: Action::ReviewFolders {
+                ids: plan.alone.clone(),
+                offset: 0,
+                discard: Some(plan.fingerprint.clone()),
+            },
+            tone: Tone::Normal,
+        });
         let mut choices = vec![Choice {
             label: "Cancel".into(),
             key: None,
@@ -780,10 +802,13 @@ impl App {
         }
         choices.extend(keep);
         choices.extend(with_protected);
+        choices.extend(review);
         self.state.menu = Some(Menu {
             page: Default::default(),
             title: if alone.is_some() {
                 "Protected files inside".into()
+            } else if separate_only {
+                "Review separately".into()
             } else if whole_refused {
                 "Cannot delete this whole".into()
             } else {
@@ -793,6 +818,60 @@ impl App {
             choices,
             cursor: 0,
             tone: Tone::Danger,
+        });
+    }
+    fn review_folders(&mut self, ids: Vec<i64>, offset: usize) {
+        let mut choices = vec![Choice {
+            label: "Cancel".into(),
+            key: None,
+            action: Action::Dismiss,
+            tone: Tone::Normal,
+        }];
+        let end = (offset + 6).min(ids.len());
+        for &id in &ids[offset..end] {
+            let label = self
+                .state
+                .summary
+                .as_ref()
+                .and_then(|s| s.marked.iter().find(|item| item.id == id))
+                .map(|item| theme::truncate_middle(&theme::clean(&item.path), 60))
+                .unwrap_or_else(|| format!("OMG Trash item {id}"));
+            choices.push(Choice {
+                label,
+                key: None,
+                action: Action::ReviewFolder(id),
+                tone: Tone::Normal,
+            });
+        }
+        let title = format!(
+            "Review one folder ({} to {end} of {})",
+            offset + 1,
+            ids.len()
+        );
+        if end - offset < ids.len() {
+            choices.push(Choice {
+                label: if end == ids.len() {
+                    "First folders…"
+                } else {
+                    "More folders…"
+                }
+                .into(),
+                key: None,
+                action: Action::ReviewFolders {
+                    offset: end % ids.len(),
+                    ids,
+                    discard: None,
+                },
+                tone: Tone::Normal,
+            });
+        }
+        self.state.menu = Some(Menu {
+            page: Default::default(),
+            title,
+            body: vec![],
+            choices,
+            cursor: 0,
+            tone: Tone::Normal,
         });
     }
     fn run_action(&mut self, action: Action) -> Result<bool> {
@@ -805,6 +884,8 @@ impl App {
                 | Action::Confirm(_)
                 | Action::PrepareKeeping { .. }
                 | Action::PrepareAlone { .. }
+                | Action::ReviewFolders { .. }
+                | Action::ReviewFolder(_)
                 | Action::DockerCheck
                 | Action::DockerConfirm(_)
                 | Action::AutoDelete
@@ -984,6 +1065,19 @@ impl App {
                     Request::PrepareDeleteKeeping { ids, undo },
                     Some("Checking"),
                 );
+            }
+            Action::ReviewFolders {
+                ids,
+                offset,
+                discard,
+            } => {
+                if let Some(discard) = discard {
+                    self.request(Request::DiscardPlan(discard), None);
+                }
+                self.review_folders(ids, offset);
+            }
+            Action::ReviewFolder(id) => {
+                self.request(Request::PrepareDelete(vec![id]), Some("Checking"))
             }
             Action::PrepareAlone { id, undo, discard } => {
                 self.request(Request::DiscardPlan(discard), None);
