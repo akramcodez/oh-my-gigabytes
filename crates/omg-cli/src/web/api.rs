@@ -878,6 +878,7 @@ fn plan_json(plan: &DeletePlan, staged: bool, at: impl Fn(&[u8]) -> String) -> V
         "kept_example": kept.first().map(|(p, _)| at(p)),
         "keepable": !plan.keepable.is_empty(),
         "alone": alone_id(plan).is_some(),
+        "individual": if plan.requested.len() > 1 { plan.alone.as_slice() } else { &[] },
         "with_protected": plan.with_protected,
         "protected": plan.protected.iter().map(|p| at(p)).collect::<Vec<_>>(),
         "protected_count": plan.protected.len(),
@@ -1201,6 +1202,9 @@ mod tests {
         assert_eq!(alone_id(&candidate), Some(1));
         candidate.requested.push(2);
         assert_eq!(alone_id(&candidate), None);
+        let mixed = plan_json(&candidate, false, theme::clean);
+        assert_eq!(mixed["individual"], json!([1]));
+        assert_eq!(mixed["alone"], false);
     }
 
     #[cfg(feature = "permanent-delete")]

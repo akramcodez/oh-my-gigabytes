@@ -563,16 +563,7 @@ mod deletion {
             .map(|m| m.path)
             .collect();
         listed.sort();
-        assert_eq!(
-            listed,
-            vec![
-                b".rustup".to_vec(),
-                b"AppData/Local/DatabaseApp/blob".to_vec(),
-                b"AppData/Local/OldApp".to_vec(),
-                b"AppData/Local/RecentApp/blob".to_vec(),
-            ],
-            "a scan adds every finding that is not protected"
-        );
+        assert_eq!(listed, vec![b".rustup".to_vec()]);
         for item in index.marked().unwrap() {
             index.unmark(item.id).unwrap();
         }

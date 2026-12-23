@@ -2,6 +2,12 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Trash suggestions and bulk review (unreleased)
+
+On macOS 27.2.1 arm64, APFS, Rust 1.95.0 with a canonical private TMPDIR, `cargo test -p omg-core --locked --test cleanup --test suggestions --test windows --test scanner --test rollup` passed 99 tests (zero Windows tests ran). `cargo test -p omg-cli --locked` passed 69 tests. A mixed plan deleted two disposable old session transcripts and a dependency tree while preserving a recent transcript, memory, project manifest and source. The same three targets passed individual review. A home rescan reported one saved test cache, matching both interfaces despite dismissed suggestions. Coverage includes manual application data saves, separate protected-folder review and a refused parent selected before or after an eligible child. `cargo fmt --all -- --check` and `cargo clippy --locked -p omg-core -p omg-cli --all-targets -- -D warnings` passed, including Clippy with `--no-default-features`.
+
+After `cargo build --locked -p omg-cli`, `python3 -I scripts/qualify-delete.py --binary "$PWD/target/debug/omg" --root "$TMPDIR" --report "$root/result.json"` passed all eight disposable terminal and Web scenarios with root set to the scratch directory. No native Linux or Windows verification for these changes.
+
 ## Linux directory boundary checks (2026-12-23)
 
 Tested against base `5af99e2` with Rust 1.95.0. On a disposable Linux arm64 VM (6.8.0-117-generic, ext4), built with `cargo test --locked -p omg-core --test cleanup --test scanner --test rollup --no-run` and ran each resulting test binary with `--quiet` as an ordinary user. 93 passed. The mount and Btrfs tests were ignored by default. In a private mount namespace in that VM, ran `sudo unshare --mount --propagation private "$cleanup_test" --ignored --exact linux_directory_boundaries` on the reviewed test binary. The extra test passed. Both automatic and confirmed deletion skipped the folder, both files remained and a fresh scan excluded the mount. Btrfs and older kernels remain untested for this change.
