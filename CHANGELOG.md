@@ -4,6 +4,7 @@ Notable changes to OMG (Oh My Gigabytes). Every release is a development preview
 
 ## 0.4.0 (unreleased)
 
+- **WSL browser launch.** `omg web` opens the Windows browser by default on WSL and falls back to `xdg-open` if Windows interop fails.
 - **Web mode.** Run `omg web` for a full-window view of disk usage. Choose Folder ruler, Block map or Folder columns in Options. Overview and Browse now share folder rows and protection indicators.
 - **Scanning.** The Web scan indicator changes pace with progress. Reloading after a scan shows the latest results. Startup housekeeping no longer looks like another running scan.
 - **Cleanup safeguards.** Web and terminal reviews show the full list of protected files for a single folder. OMG refuses the exception if the list exceeds 2,000 files or an unreviewed protected file appears. Auto delete respects holds across nested entries and the waiting period of a saved child.

@@ -1110,6 +1110,8 @@ mod tests {
         let (mut index, dir) = private_index();
         let home = index.state.parent().unwrap().join("home");
         std::fs::create_dir_all(dir.path().join("home/project/empty")).unwrap();
+        // Build output stays eligible for review even when TEMP is inside a Git checkout.
+        std::fs::create_dir_all(dir.path().join("home/project/target")).unwrap();
         std::fs::create_dir_all(dir.path().join("home/project/skip")).unwrap();
         let options = ScanOptions {
             exclusions: vec![home.join("project").join("skip")],
@@ -1208,7 +1210,7 @@ mod tests {
         let bearer = format!("Bearer {}", "t".repeat(64));
         let auth = ("Authorization", bearer.as_str());
         let review = || {
-            let payload = json!({"p": hex(b"project/empty"), "bytes": 123});
+            let payload = json!({"p": hex(b"project/target"), "bytes": 123});
             let plan = body(&post(
                 &server,
                 "/api/delete/prepare",
@@ -1225,7 +1227,7 @@ mod tests {
         review();
         assert!(lock(&server.index).marked().unwrap().is_empty());
         lock(&server.index)
-            .mark(b"project/empty", 456, &server.home)
+            .mark(b"project/target", 456, &server.home)
             .unwrap();
         review();
         let saved = lock(&server.index).marked().unwrap();
@@ -1235,8 +1237,8 @@ mod tests {
         replaced.identity.push('x');
         lock(&server.index).undo_staging(&replaced).unwrap();
         assert_eq!(lock(&server.index).marked().unwrap().len(), 1);
-        assert!(server.home.join("project/empty").exists());
-        let payload = json!({"p": hex(b"project/empty")});
+        assert!(server.home.join("project/target").exists());
+        let payload = json!({"p": hex(b"project/target")});
         lock(&server.index).unmark(saved[0].id).unwrap();
         let prepare = || {
             body(&post(
@@ -1262,7 +1264,7 @@ mod tests {
             400
         );
         assert!(lock(&server.index).marked().unwrap().is_empty());
-        assert!(server.home.join("project/empty").exists());
+        assert!(server.home.join("project/target").exists());
         assert_eq!(prepare()["undo"], 1);
         server.shutdown();
         assert!(lock(&server.index).marked().unwrap().is_empty());

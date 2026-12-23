@@ -29,7 +29,8 @@ pub fn run(index: Index, port: u16, open: bool) -> Result<()> {
     println!("omg web: {url}");
     println!("The link works once. Press Ctrl-C to stop.");
     if open {
-        open_browser(&url);
+        // Some desktop openers wait until the browser closes.
+        std::thread::spawn(move || open_browser(&url));
     }
     let stop = Arc::new(AtomicBool::new(false));
     let signal = stop.clone();
@@ -86,22 +87,73 @@ pub(crate) fn unhex(text: &str) -> Result<Vec<u8>> {
 /// link is printed too.
 fn open_browser(url: &str) {
     use std::process::{Command, Stdio};
-    let mut command = if cfg!(target_os = "macos") {
-        let mut c = Command::new("/usr/bin/open");
-        c.arg(url);
-        c
-    } else if cfg!(windows) {
-        let mut c = Command::new("rundll32.exe");
-        c.args(["url.dll,FileProtocolHandler", url]);
-        c
-    } else {
-        let mut c = Command::new("xdg-open");
-        c.arg(url);
-        c
+    let launch = |program: &str, args: &[&str]| {
+        Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
     };
-    let _ = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+    let opened = if cfg!(target_os = "macos") {
+        launch("/usr/bin/open", &[url])
+    } else if cfg!(windows) {
+        launch("rundll32.exe", &["url.dll,FileProtocolHandler", url])
+    } else {
+        let custom = std::env::var_os("BROWSER").is_some_and(|s| !s.is_empty());
+        open_linux(url, crate::is_wsl(), custom, launch)
+    };
+    if !opened {
+        eprintln!("Could not launch a browser. Open the printed link manually.");
+    }
+}
+
+fn open_linux(
+    url: &str,
+    wsl: bool,
+    custom_browser: bool,
+    mut launch: impl FnMut(&str, &[&str]) -> bool,
+) -> bool {
+    // WSL can have xdg-open but no Linux browser. Interop may be disabled.
+    (wsl && !custom_browser
+        && launch(
+            "/mnt/c/Windows/System32/rundll32.exe",
+            &["url.dll,FileProtocolHandler", url],
+        ))
+        || launch("xdg-open", &[url])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::open_linux;
+
+    #[test]
+    fn wsl_tries_windows_once_then_falls_back_if_interop_fails() {
+        let url = "http://127.0.0.1:1234/#code";
+        for interop in [true, false] {
+            let mut calls = Vec::new();
+            assert!(open_linux(url, true, false, |program, args| {
+                calls.push(program.to_owned());
+                if program == "xdg-open" {
+                    assert_eq!(args, [url]);
+                    return true;
+                }
+                assert_eq!(args, ["url.dll,FileProtocolHandler", url]);
+                interop
+            }));
+            assert_eq!(calls[0], "/mnt/c/Windows/System32/rundll32.exe");
+            assert_eq!(calls.len(), if interop { 1 } else { 2 });
+        }
+    }
+
+    #[test]
+    fn native_linux_and_explicit_browser_use_xdg() {
+        for (wsl, custom) in [(false, false), (true, true)] {
+            assert!(open_linux("url", wsl, custom, |program, args| {
+                assert_eq!(program, "xdg-open");
+                args == ["url"]
+            }));
+        }
+    }
 }
