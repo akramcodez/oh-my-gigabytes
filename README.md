@@ -70,6 +70,8 @@ omg web                              # the interface in your browser (127.0.0.1 
 
 `omg --help` lists every command.
 
+On WSL, `omg web` tries the Windows default browser first. If you set `BROWSER` or Windows launch fails, OMG uses `xdg-open`. To open the one-time link yourself, run `omg web --no-open`.
+
 When a newer release is on npm, Options (`m` in the terminal, the Options button in `omg web`) says so and offers Update, which runs `npm install -g oh-my-gigabytes@<version>`. Set `OMG_NO_UPDATE_CHECK=1` to turn the check off.
 
 ## Deleting files

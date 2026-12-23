@@ -12,6 +12,12 @@ mod tui;
 mod update;
 mod web;
 
+fn is_wsl() -> bool {
+    cfg!(target_os = "linux")
+        && std::fs::read_to_string("/proc/sys/kernel/osrelease")
+            .is_ok_and(|v| v.to_ascii_lowercase().contains("microsoft"))
+}
+
 /// Rust reports an MSYS or Cygwin pty (mintty) as a terminal, but it is a pipe: the console the
 /// interface reads keys from never sees them, and mintty echoes them instead.
 #[cfg(windows)]

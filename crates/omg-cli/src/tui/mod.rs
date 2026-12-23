@@ -1720,8 +1720,7 @@ pub fn run(index: Index) -> Result<()> {
         state: AppState {
             message: "Press r to scan, m for options.".into(),
             busy: Some("Loading".into()),
-            wsl: std::fs::read_to_string("/proc/sys/kernel/osrelease")
-                .is_ok_and(|v| v.to_lowercase().contains("microsoft")),
+            wsl: crate::is_wsl(),
             ..Default::default()
         },
         tx,
