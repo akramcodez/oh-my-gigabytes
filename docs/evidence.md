@@ -6,6 +6,10 @@ What was verified for behaviour that is not specific to one platform. Platform p
 
 On macOS 27.2.1 with Node 22.23.4, ran `node --check crates/omg-cli/src/web/assets/app.js`. A one-off Node VM check of `theme()` and `applyTheme()` passed eight combinations of light and dark system preferences with no saved choice, Light, Dark or Auto. It checked the theme attribute, icon URL and toggle title. In `website`, ran `node scripts/web-playground.mjs` and `node --test scripts/playground.test.mjs` (2 passed). Browser rendering was not tested for this change.
 
+## Web mode README screenshots (2026-12-23)
+
+Captured Browse in both themes at 1280 by 720 using the public playground and sample data. On macOS 27.2.1 arm64 with Node 22.23.4, used `node scripts/assemble-release.js` for a private `darwin-arm64` 0.4.0 build with a disposable test key. Ran `npm pack --offline --ignore-scripts` on the standard wrapper, offline wrapper and platform package. For all three, `tar -xOf "$file" package/README.md | cmp - packages/oh-my-gigabytes/README.md` matched. The public npm page will reflect the new README after publication.
+
 ## 0.4.0 candidate (2026-12-23)
 
 On Apple silicon with macOS 27.2.1, APFS, Rust 1.95.0 and Node 22.23.4, the local candidate reported `omg 0.4.0`. The [cleanup and interface fixes](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51250880202) passed nine platform jobs and the supply-chain check before the version change.

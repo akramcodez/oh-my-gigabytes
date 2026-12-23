@@ -42,6 +42,24 @@ The first launch scans your home folder. On macOS, give your terminal Full Disk 
 
 <img src=".github/screenshot-dark.png" alt="The same OMG interface in the dark theme" width="100%">
 
+## Web mode
+
+To explore disk usage in your browser, run this command in a terminal.
+
+```sh
+omg web
+```
+
+Select **Browse** and choose a folder to see its size, file count and findings. In the example below, **Library** is protected, but you can still explore the folders inside it.
+
+[Try Web mode with sample data](https://www.oh-my-gigabytes.com/playground/web.html#browse) · [Web mode guide](https://www.oh-my-gigabytes.com/docs#web-mode)
+
+<img src=".github/web-light.jpg" alt="OMG Web in Light mode showing Library selected in Browse and its largest findings" width="100%">
+
+<img src=".github/web-dark.jpg" alt="OMG Web in Dark mode showing the same folder sizes and Library details" width="100%">
+
+The server listens only on `127.0.0.1`. Use `omg web --no-open` to open the one-time link yourself. Press `Ctrl+C` in the terminal to stop the server.
+
 ## Keys
 
 | Key | Does |
@@ -70,7 +88,7 @@ omg web                              # the interface in your browser (127.0.0.1 
 
 `omg --help` lists every command.
 
-On WSL, `omg web` tries the Windows default browser first. If you set `BROWSER` or Windows launch fails, OMG uses `xdg-open`. To open the one-time link yourself, run `omg web --no-open`.
+On WSL, `omg web` tries the Windows default browser first. If you set `BROWSER` or Windows launch fails, OMG uses `xdg-open`.
 
 When a newer release is on npm, Options (`m` in the terminal, the Options button in `omg web`) says so and offers Update, which runs `npm install -g oh-my-gigabytes@<version>`. Set `OMG_NO_UPDATE_CHECK=1` to turn the check off.
 
