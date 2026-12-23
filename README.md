@@ -50,13 +50,13 @@ To explore disk usage in your browser, run this command in a terminal.
 omg web
 ```
 
-Select **Browse** and choose a folder to see its size, file count and findings. In the example below, **Library** is protected, but you can still explore the folders inside it.
+Start in **Overview** to see free space, your largest folders and what grew since the last scan. Select a category such as **build artifacts** to review the files behind its total.
 
-[Try Web mode with sample data](https://www.oh-my-gigabytes.com/playground/web.html#browse) · [Web mode guide](https://www.oh-my-gigabytes.com/docs#web-mode)
+[Try Web mode with sample data](https://www.oh-my-gigabytes.com/playground/web.html#overview) · [Web mode guide](https://www.oh-my-gigabytes.com/docs#web-mode)
 
-<img src=".github/web-light.jpg" alt="OMG Web in Light mode showing Library selected in Browse and its largest findings" width="100%">
+<img src=".github/web-light.jpg" alt="OMG Web Overview in Light mode showing disk usage, largest items, findings by category, growth and OMG Trash" width="100%">
 
-<img src=".github/web-dark.jpg" alt="OMG Web in Dark mode showing the same folder sizes and Library details" width="100%">
+<img src=".github/web-dark.jpg" alt="The same OMG Web Overview in Dark mode" width="100%">
 
 The server listens only on `127.0.0.1`. Use `omg web --no-open` to open the one-time link yourself. Press `Ctrl+C` in the terminal to stop the server.
 

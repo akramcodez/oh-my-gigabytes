@@ -8,7 +8,7 @@ On macOS 27.2.1 with Node 22.23.4, ran `node --check crates/omg-cli/src/web/asse
 
 ## Web mode README screenshots (2026-12-23)
 
-Captured Browse in both themes at 1280 by 720 using the public playground and sample data. On macOS 27.2.1 arm64 with Node 22.23.4, used `node scripts/assemble-release.js` for a private `darwin-arm64` 0.4.0 build with a disposable test key. Ran `npm pack --offline --ignore-scripts` on the standard wrapper, offline wrapper and platform package. For all three, `tar -xOf "$file" package/README.md | cmp - packages/oh-my-gigabytes/README.md` matched. The public npm page will reflect the new README after publication.
+Captured Overview in both themes at 1776 by 1032 using the public playground and sample data. On macOS 27.2.1 arm64 with Node 22.23.4, used `node scripts/assemble-release.js` for a private `darwin-arm64` 0.4.0 build with a disposable test key. Ran `npm pack --offline --ignore-scripts` on the standard wrapper, offline wrapper and platform package. For all three, `tar -xOf "$file" package/README.md | cmp - packages/oh-my-gigabytes/README.md` matched. The public npm page will reflect the new README after publication.
 
 ## 0.4.0 candidate (2026-12-23)
 
