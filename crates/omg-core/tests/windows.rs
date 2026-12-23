@@ -438,6 +438,29 @@ mod deletion {
     }
 
     #[test]
+    fn a_new_database_after_the_single_folder_review_keeps_the_folder() {
+        let Some(dir) = sandbox() else { return };
+        let h = dir.path();
+        fs::create_dir(h.join("scratch")).unwrap();
+        fs::write(h.join("scratch/listed.pem"), b"key").unwrap();
+        let state = state();
+        let mut index = Index::open(state.path()).unwrap();
+        scan(&mut index, h);
+        index.mark(b"scratch", 4096, h).unwrap();
+        let plan = index
+            .prepare_delete_alone(id_of(&index, b"scratch"), h)
+            .unwrap();
+        fs::write(h.join("scratch/new.db"), b"data").unwrap();
+        let report = index
+            .delete_permanently(&plan, &plan.fingerprint, h)
+            .unwrap();
+        assert!(report.deleted.is_empty(), "{report:?}");
+        assert!(report.skipped[0].1.contains("new.db"), "{report:?}");
+        assert!(h.join("scratch/new.db").exists());
+        assert!(h.join("scratch/listed.pem").exists());
+    }
+
+    #[test]
     fn file_held_open_without_delete_sharing_is_skipped() {
         let Some(dir) = sandbox() else { return };
         let h = dir.path();

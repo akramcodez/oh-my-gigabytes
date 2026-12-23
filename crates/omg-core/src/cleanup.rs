@@ -465,6 +465,40 @@ fn delete_support(root: &Path) -> Result<crate::capability::Support> {
     }
 }
 
+#[derive(Clone, Copy)]
+struct TreeCheck<'a> {
+    root: &'a Path,
+    kind: Kind,
+    reviewed: &'a [Vec<u8>],
+}
+
+impl TreeCheck<'_> {
+    fn validate(self, relative: &Path, mut entry: Entry) -> std::result::Result<(), String> {
+        if policy::sensitive_path(&entry.path) {
+            return Err(format!(
+                "contains a sensitive item ({})",
+                relative.display()
+            ));
+        }
+        if matches!(entry.kind.as_str(), "symlink" | "special") {
+            entry.kind = "file".into();
+        }
+        if let Some(reason) = blocks(self.kind, self.root, &entry) {
+            if self.kind == Kind::Plain
+                && (reason == policy::SECRET_FILE || reason == policy::DATA_FILE)
+                && self.reviewed.contains(&entry.path)
+            {
+                return Ok(());
+            }
+            return Err(format!(
+                "contains a protected item ({}): {reason}",
+                relative.display()
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Revalidate and remove one item: (entries removed, entries that could not be removed, whether a
 /// removed file had other names). Windows reads link counts here because its scan does not.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -473,9 +507,9 @@ fn remove_target(
     root_path: &Path,
     home: &Path,
     item: &Marked,
-    kind: Kind,
+    check: TreeCheck<'_>,
 ) -> std::result::Result<(u64, u64, bool), String> {
-    unix::delete_one(root, root_path, home, item, kind)
+    unix::delete_one(root, root_path, home, item, check)
         .map(|(removed, failed)| (removed, failed, false))
 }
 #[cfg(windows)]
@@ -484,9 +518,9 @@ fn remove_target(
     root_path: &Path,
     home: &Path,
     item: &Marked,
-    kind: Kind,
+    check: TreeCheck<'_>,
 ) -> std::result::Result<(u64, u64, bool), String> {
-    windows::delete_one(root, root_path, home, item, kind)
+    windows::delete_one(root, root_path, home, item, check)
 }
 
 /// Days after which a suggestion the user removed from OMG Trash may be suggested again.
@@ -1109,6 +1143,14 @@ impl Index {
             .execute("DELETE FROM marked WHERE id=? AND source='user'", [id])?;
         Ok(())
     }
+    /// A removed row's id may have been reused while the review was open.
+    pub fn undo_staging(&self, saved: &Marked) -> Result<()> {
+        self.db.execute(
+            "DELETE FROM marked WHERE id=? AND path=? AND identity=? AND birth=? AND added=? AND source='user'",
+            params![saved.id, saved.path, saved.identity, saved.birth, saved.added],
+        )?;
+        Ok(())
+    }
     /// Forget an issued plan that the user cancelled. Unknown fingerprints are ignored.
     pub fn discard_plan(&mut self, fingerprint: &str) {
         self.issued.remove(fingerprint);
@@ -1147,12 +1189,16 @@ impl Index {
             Gate::Allowed => None,
         };
         let root = self.scope()?.1;
-        let protected = self
-            .protected_inside(review.scan, &root, &entry.path, verdict.kind)?
-            .0
-            .into_iter()
-            .map(|(path, _)| path)
-            .collect();
+        // A single-folder review lists even secrets normally covered by a stale project.
+        let (hits, blocked) =
+            self.protected_inside(review.scan, &root, &entry.path, Kind::Plain)?;
+        if blocked || hits.is_empty() || !matches!(verdict.kind, Kind::Plain | Kind::StaleProject) {
+            bail!("the protected files changed; review this folder again");
+        }
+        if hits.len() > PROTECTED_LIMIT {
+            bail!("too many protected files for a complete review");
+        }
+        let protected = hits.into_iter().map(|(path, _)| path).collect();
         let items = vec![Marked { warning, ..item }];
         self.issue_plan(
             review.scan,
@@ -1659,13 +1705,6 @@ impl Index {
                             report.skipped.push((item.path.clone(), reason));
                             continue;
                         }
-                        // Only the one folder of a plan from `prepare_delete_alone`.
-                        v if plan.with_protected
-                            && plan.items.len() == 1
-                            && matches!(v.kind, Kind::Plain | Kind::StaleProject) =>
-                        {
-                            Kind::Alone
-                        }
                         v => v.kind,
                     },
                     None => {
@@ -1678,7 +1717,26 @@ impl Index {
                 // Read before anything changes: what the index attributes to this subtree.
                 let freed = self.freed(scan, &item.path)?;
                 before_mutate(&item.path);
-                match remove_target(&root_dir, &root, home, item, kind) {
+                let check = if plan.with_protected {
+                    if plan.items.len() != 1 || !matches!(kind, Kind::Plain | Kind::StaleProject) {
+                        let reason = "the folder changed after review; review it again";
+                        self.record_target(operation, item.id, "skipped", reason)?;
+                        report.skipped.push((item.path.clone(), reason.into()));
+                        continue;
+                    }
+                    TreeCheck {
+                        root: &root,
+                        kind: Kind::Plain,
+                        reviewed: &plan.protected,
+                    }
+                } else {
+                    TreeCheck {
+                        root: &root,
+                        kind,
+                        reviewed: &[],
+                    }
+                };
+                match remove_target(&root_dir, &root, home, item, check) {
                     Ok((removed, failed, shared)) => {
                         report.removed_entries += removed;
                         report.failed_entries += failed;
@@ -2026,7 +2084,7 @@ mod unix {
         root: &Path,
         home: &Path,
         item: &Marked,
-        kind: Kind,
+        check: TreeCheck<'_>,
     ) -> std::result::Result<(u64, u64), String> {
         let relative = platform::path(&item.path).map_err(|e| e.to_string())?;
         let (parent, cname) = open_parent(root_fd, &relative)?;
@@ -2067,8 +2125,8 @@ mod unix {
         }
         // Fresh descendant check right before deletion: no protected names, no mounts.
         let mut seen = 0u64;
-        check_tree(&dir, root, &relative, device(&opened), kind, &mut seen)?;
-        let (removed, failed) = remove_tree(&dir, device(&opened), kind == Kind::Cache);
+        check_tree(&dir, &relative, device(&opened), check, &mut seen)?;
+        let (removed, failed) = remove_tree(&dir, device(&opened), &relative, check);
         if failed == 0 {
             // rmdir only removes an empty directory, so a late swap cannot take anything with it.
             fs::unlinkat(&parent, &cname, AtFlags::REMOVEDIR).map_err(|e| e.to_string())?;
@@ -2095,10 +2153,9 @@ mod unix {
 
     fn check_tree(
         dir: &OwnedFd,
-        root: &Path,
         relative: &Path,
         dev: u64,
-        kind: Kind,
+        check: TreeCheck<'_>,
         seen: &mut u64,
     ) -> std::result::Result<(), String> {
         for (name, stat) in
@@ -2112,24 +2169,8 @@ mod unix {
             if let Some(reason) = hazard(&stat) {
                 return Err(format!("contains {reason} ({})", child.display()));
             }
-            let mut entry = os::entry(&child, &stat);
-            // Links and special files are unlinked, never followed; check their names like files.
-            if entry.kind == "symlink" || entry.kind == "special" {
-                entry.kind = "file".into();
-            }
-            let name_text = os::name(&name).to_string_lossy().into_owned();
-            if policy::sensitive_name(&name_text, &policy::folded(relative)) {
-                return Err(format!("contains a sensitive item ({})", child.display()));
-            }
-            // Caches and stale repositories may legitimately contain `.git`, keys or databases
-            // (package contents, the repository itself); ordinary folders may not.
-            if let Some(reason) = blocks(kind, root, &entry) {
-                return Err(format!(
-                    "contains a protected item ({}): {reason}",
-                    child.display()
-                ));
-            }
-            if entry.kind == "directory" {
+            check.validate(&child, os::entry(&child, &stat))?;
+            if fs::FileType::from_raw_mode(stat.st_mode) == fs::FileType::Directory {
                 if device(&stat) != dev {
                     return Err("contains a mount point; skipped".into());
                 }
@@ -2140,18 +2181,18 @@ mod unix {
                     Mode::empty(),
                 )
                 .map_err(|_| "a folder inside could not be opened".to_string())?;
-                check_tree(&sub, root, &child, dev, kind, seen)?;
+                check_tree(&sub, &child, dev, check, seen)?;
             }
         }
         Ok(())
     }
 
     /// Remove everything below `dir` through descriptors. Returns (removed, failed).
-    fn remove_tree(dir: &OwnedFd, dev: u64, cache: bool) -> (u64, u64) {
+    fn remove_tree(dir: &OwnedFd, dev: u64, relative: &Path, check: TreeCheck<'_>) -> (u64, u64) {
         // Some tools (Go's module cache) make their folders read-only, which stops their contents
         // from being removed. Only inside a tool's cache is a folder of the user's own made
         // writable again; elsewhere a read-only folder is the user's choice and stays.
-        if cache
+        if check.kind == Kind::Cache
             && let Ok(stat) = fs::fstat(dir)
             && stat.st_mode & 0o300 != 0o300
             && stat.st_uid == rustix::process::geteuid().as_raw()
@@ -2167,7 +2208,9 @@ mod unix {
         let (mut removed, mut failed) = (0, 0);
         for (name, stat) in list {
             // Checked above, but something may have changed since; never remove one regardless.
-            if hazard(&stat).is_some() {
+            let child = relative.join(os::name(&name));
+            if hazard(&stat).is_some() || check.validate(&child, os::entry(&child, &stat)).is_err()
+            {
                 failed += 1;
                 continue;
             }
@@ -2186,7 +2229,7 @@ mod unix {
                         if fs::fstat(&sub)
                             .is_ok_and(|s| s.st_ino == stat.st_ino && device(&s) == dev) =>
                     {
-                        let (r, f) = remove_tree(&sub, dev, cache);
+                        let (r, f) = remove_tree(&sub, dev, &child, check);
                         removed += r;
                         failed += f;
                         if f == 0 && fs::unlinkat(dir, &name, AtFlags::REMOVEDIR).is_ok() {
@@ -2410,7 +2453,7 @@ mod windows {
         root_path: &Path,
         home: &Path,
         item: &Marked,
-        kind: Kind,
+        check: TreeCheck<'_>,
     ) -> std::result::Result<(u64, u64, bool), String> {
         let recorded = item.birth.as_deref().ok_or(UNRECORDED_BIRTH)?;
         let relative = platform::path(&item.path).map_err(|e| e.to_string())?;
@@ -2449,10 +2492,8 @@ mod windows {
         }
         let volume = found.meta.volume;
         let mut seen = 0u64;
-        check_tree(
-            &handle, &wanted, root_path, &relative, volume, kind, &mut seen,
-        )?;
-        let (removed, failed, shared) = remove_tree(&handle, &wanted, volume);
+        check_tree(&handle, &wanted, &relative, volume, check, &mut seen)?;
+        let (removed, failed, shared) = remove_tree(&handle, &wanted, volume, &relative, check);
         if failed == 0 {
             // The folder is empty now; its own handle removes it.
             dispose(&handle).map_err(|e| reason(&e))?;
@@ -2461,15 +2502,41 @@ mod windows {
         Ok((removed, failed, shared))
     }
 
+    fn validate_child(
+        child: &Child,
+        child_path: &[u16],
+        child_relative: &Path,
+        check: TreeCheck<'_>,
+    ) -> std::result::Result<(), String> {
+        let shown = child_relative.display();
+        if let Some(why) = child.meta.restricted {
+            return Err(format!("contains a {why} ({shown}); skipped"));
+        }
+        if child.meta.kind == "symlink" {
+            // Links are removed as themselves, never followed. Only plain links qualify.
+            match child.tag {
+                TAG_SYMLINK => {}
+                TAG_MOUNT_POINT if !is_volume_mount(child_path) => {}
+                TAG_MOUNT_POINT => {
+                    return Err(format!("contains a mount point ({shown}); skipped"));
+                }
+                _ => return Err(format!("contains an unsupported link ({shown}); skipped")),
+            }
+        }
+        check.validate(
+            child_relative,
+            platform::entry_from_meta(child_relative, &child.meta),
+        )
+    }
+
     /// Fresh descendant check right before deletion: no sensitive or protected names, no cloud
     /// placeholders, no mount points or unknown links.
     fn check_tree(
         handle: &Handle,
         path: &[u16],
-        root: &Path,
         relative: &Path,
         volume: u64,
-        kind: Kind,
+        check: TreeCheck<'_>,
         seen: &mut u64,
     ) -> std::result::Result<(), String> {
         let list = children(handle, volume)
@@ -2482,33 +2549,7 @@ mod windows {
             let name = OsString::from_wide(&child.name);
             let child_relative = relative.join(&name);
             let child_path = with_name(path, &child.name);
-            let shown = child_relative.display();
-            if policy::sensitive_name(&name.to_string_lossy(), &policy::folded(relative)) {
-                return Err(format!("contains a sensitive item ({shown})"));
-            }
-            if let Some(why) = child.meta.restricted {
-                return Err(format!("contains a {why} ({shown}); skipped"));
-            }
-            if child.meta.kind == "symlink" {
-                // Links are removed as themselves, never followed. Only plain links qualify.
-                match child.tag {
-                    TAG_SYMLINK => {}
-                    TAG_MOUNT_POINT if !is_volume_mount(&child_path) => {}
-                    TAG_MOUNT_POINT => {
-                        return Err(format!("contains a mount point ({shown}); skipped"));
-                    }
-                    _ => return Err(format!("contains an unsupported link ({shown}); skipped")),
-                }
-            }
-            let mut entry = platform::entry_from_meta(&child_relative, &child.meta);
-            if entry.kind == "symlink" {
-                entry.kind = "file".into();
-            }
-            // Caches and stale repositories may legitimately contain `.git`, keys or databases
-            // (package contents, the repository itself); ordinary folders may not.
-            if let Some(why) = blocks(kind, root, &entry) {
-                return Err(format!("contains a protected item ({shown}): {why}"));
-            }
+            validate_child(&child, &child_path, &child_relative, check)?;
             if child.meta.kind == "directory" {
                 let sub = open_shared(
                     &child_path,
@@ -2519,7 +2560,7 @@ mod windows {
                 if !still_listed(&sub, &child, &child_path) {
                     return Err("a folder inside changed during the check; skipped".into());
                 }
-                check_tree(&sub, &child_path, root, &child_relative, volume, kind, seen)?;
+                check_tree(&sub, &child_path, &child_relative, volume, check, seen)?;
             }
         }
         Ok(())
@@ -2527,13 +2568,24 @@ mod windows {
 
     /// Remove everything below `handle`, bottom-up, each object through its own verified handle.
     /// Returns (removed, failed, whether a removed file had other names).
-    fn remove_tree(handle: &Handle, path: &[u16], volume: u64) -> (u64, u64, bool) {
+    fn remove_tree(
+        handle: &Handle,
+        path: &[u16],
+        volume: u64,
+        relative: &Path,
+        check: TreeCheck<'_>,
+    ) -> (u64, u64, bool) {
         let Ok(list) = children(handle, volume) else {
             return (0, 1, false);
         };
         let (mut removed, mut failed, mut shared) = (0, 0, false);
         for child in list {
             let child_path = with_name(path, &child.name);
+            let child_relative = relative.join(OsString::from_wide(&child.name));
+            if validate_child(&child, &child_path, &child_relative, check).is_err() {
+                failed += 1;
+                continue;
+            }
             let directory = child.meta.kind == "directory";
             let access =
                 DELETE | FILE_READ_ATTRIBUTES | if directory { FILE_LIST_DIRECTORY } else { 0 };
@@ -2552,7 +2604,7 @@ mod windows {
                 continue;
             }
             if directory {
-                let (r, f, s) = remove_tree(&sub, &child_path, volume);
+                let (r, f, s) = remove_tree(&sub, &child_path, volume, &child_relative, check);
                 removed += r;
                 failed += f;
                 shared |= s;

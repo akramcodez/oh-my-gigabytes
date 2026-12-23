@@ -187,6 +187,12 @@ fn read(db: &rusqlite::Connection) -> Result<Settings> {
     }
 }
 
+fn ancestors(path: &[u8]) -> impl Iterator<Item = &[u8]> {
+    path.iter()
+        .enumerate()
+        .filter_map(|(i, b)| (*b == b'/').then_some(&path[..i]))
+}
+
 impl Index {
     pub fn auto_delete(&self) -> Result<Settings> {
         read(&self.db)
@@ -356,12 +362,30 @@ impl Index {
             (toolchains, by_hand)
         };
         let at = now();
-        let mut out = Vec::new();
-        for item in self.marked()? {
-            let standing = self.standing_of(&item, &settings, at, &root, home, &kinds)?;
-            out.push((item, standing));
+        let marked = self.marked()?;
+        let mut standings = Vec::with_capacity(marked.len());
+        let mut blocked = std::collections::HashSet::new();
+        let mut held = std::collections::HashSet::new();
+        for item in &marked {
+            let standing = self.standing_of(item, &settings, at, &root, home, &kinds)?;
+            if item.hold {
+                held.insert(item.path.as_slice());
+            }
+            if standing != Standing::Due {
+                blocked.extend(ancestors(&item.path));
+            }
+            standings.push(standing);
         }
-        Ok(out)
+        // A recursive delete must not bypass a hold or a descendant's own waiting period.
+        for (item, standing) in marked.iter().zip(&mut standings) {
+            if *standing == Standing::Due
+                && (blocked.contains(item.path.as_slice())
+                    || ancestors(&item.path).any(|parent| held.contains(parent)))
+            {
+                *standing = Standing::Unknown("overlaps an item kept out of this run".into());
+            }
+        }
+        Ok(marked.into_iter().zip(standings).collect())
     }
     /// What the next automatic run would take, for the interface and `omg auto-delete status`.
     pub fn auto_preview(&self, home: &Path) -> Result<Preview> {
