@@ -221,6 +221,7 @@ fn old_projects_go_with_their_env_and_key_files_but_nothing_else_does() {
     }
     write_bytes(&h.join("data/package.json"), 10);
     write_bytes(&h.join("data/app.db"), 10);
+    write_bytes(&h.join("data/token.pem"), 10);
     write_bytes(&h.join("backup/.env.local"), 10);
     age(&h.join("old"), days_ago(60));
     age(&h.join("data"), days_ago(60));
@@ -236,6 +237,10 @@ fn old_projects_go_with_their_env_and_key_files_but_nothing_else_does() {
     index.mark(b"backup", 1, h).unwrap();
     index.mark(b"data", 1, h).unwrap();
     let ids = ["old", "recent", "backup", "data"].map(|p| id_of(&index, p.as_bytes()));
+    let alone = index.prepare_delete_alone(ids[3], h).unwrap();
+    assert!(alone.protected.contains(&b"data/token.pem".to_vec()));
+    assert!(alone.protected.contains(&b"data/app.db".to_vec()));
+    index.discard_plan(&alone.fingerprint);
     let plan = index.prepare_delete(&ids, h).unwrap();
     let report = index
         .delete_permanently(&plan, &plan.fingerprint.clone(), h)
@@ -3205,6 +3210,29 @@ fn backdate_marked(state: &Path, days: i64) {
 }
 
 #[test]
+fn auto_delete_respects_holds_on_both_sides_of_a_nested_selection() {
+    let (home, state) = setup();
+    let h = home.path();
+    fs::create_dir(h.join("folder")).unwrap();
+    fs::write(h.join("folder/child"), b"keep").unwrap();
+    age_for(h, &["folder/child", "folder"], 10);
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    index.mark(b"folder", 4096, h).unwrap();
+    index.mark(b"folder/child", 4096, h).unwrap();
+    index.grant_auto_delete(7, true, true).unwrap();
+    backdate_marked(state.path(), 8);
+    let folder = id_of(&index, b"folder");
+    let child = id_of(&index, b"folder/child");
+    index.hold(child, true).unwrap();
+    assert_eq!(index.auto_run(h).unwrap().deleted, 0);
+    assert!(h.join("folder/child").exists());
+    index.hold(child, false).unwrap();
+    index.hold(folder, true).unwrap();
+    assert!(index.auto_preview(h).unwrap().due.is_empty());
+}
+
+#[test]
 fn auto_delete_takes_only_unchanged_items_that_waited_the_whole_period() {
     let (home, state) = setup();
     let h = home.path();
@@ -3642,6 +3670,28 @@ fn a_folder_with_key_or_database_files_is_refused_up_front_and_deletable_on_its_
         .unwrap();
     assert_eq!(report.deleted, vec![b"beta2".to_vec()], "{report:?}");
     assert!(!h.join("beta2").exists());
+}
+
+#[test]
+fn a_new_protected_file_after_the_single_folder_review_keeps_the_whole_folder() {
+    let (home, state) = setup();
+    let h = home.path();
+    release_folder(h, "beta2");
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, h);
+    index.mark(b"beta2", 1, h).unwrap();
+    let plan = index
+        .prepare_delete_alone(id_of(&index, b"beta2"), h)
+        .unwrap();
+    fs::write(h.join("beta2/new.pem"), b"keep").unwrap();
+    let report = index
+        .delete_permanently(&plan, &plan.fingerprint, h)
+        .unwrap();
+    assert!(report.deleted.is_empty(), "{report:?}");
+    assert!(report.skipped[0].1.contains("new.pem"), "{report:?}");
+    assert!(h.join("beta2/new.pem").exists());
+    assert!(h.join("beta2/omg.tgz").exists());
+    assert!(h.join("beta2/signed/cache.db").exists());
 }
 
 #[test]

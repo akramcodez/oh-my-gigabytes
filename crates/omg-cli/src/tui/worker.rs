@@ -199,39 +199,47 @@ pub(crate) fn row_marks(index: &Index, home: &Path, children: &[Child]) -> Vec<R
         .collect()
 }
 
-/// Add to OMG Trash and prepare a one-item delete plan. Returns the plan and the ids to take back
+/// Add to OMG Trash and prepare a one-item delete plan. Returns the plan and the item to take back
 /// out of OMG Trash if the user cancels.
 pub(crate) fn stage_delete(
     index: &mut Index,
     home: &Path,
     path: &[u8],
     allocated: u64,
-) -> anyhow::Result<(DeletePlan, Vec<i64>)> {
-    let existed = index.marked()?.iter().any(|m| m.path == path);
+) -> anyhow::Result<(DeletePlan, Option<Marked>)> {
+    // Re-marking a saved item would overwrite its original identity and suggestion source.
+    if let Some(saved) = index.marked()?.iter().find(|m| m.path == path) {
+        return Ok((index.prepare_delete(&[saved.id], home)?, None));
+    }
     index.mark(path, allocated, home)?;
-    let id = index
+    let saved = index
         .marked()?
         .into_iter()
         .find(|m| m.path == path)
-        .map(|m| m.id)
         .ok_or_else(|| anyhow::anyhow!("could not stage the item"))?;
     // Staging is undone when the review cannot proceed, so a failed or empty review never leaves
     // an item behind in OMG Trash.
-    let plan = match index.prepare_delete(&[id], home) {
+    let plan = match index.prepare_delete(&[saved.id], home) {
         Ok(plan) => plan,
         Err(error) => {
-            if !existed {
-                index.unmark(id)?;
-            }
+            index.undo_staging(&saved)?;
             return Err(error);
         }
     };
     // A folder that can still be deleted around its protected items stays staged for that choice;
     // cancelling takes it back out.
-    if plan.items.is_empty() && plan.keepable.is_empty() && plan.alone.is_empty() && !existed {
-        index.unmark(id)?;
+    if plan.items.is_empty() && plan.keepable.is_empty() && plan.alone.is_empty() {
+        index.undo_staging(&saved)?;
+        return Ok((plan, None));
     }
-    Ok((plan, if existed { vec![] } else { vec![id] }))
+    Ok((plan, Some(saved)))
+}
+
+pub(crate) fn undo_staging(index: &Index, undo: Option<Marked>) -> anyhow::Result<()> {
+    if let Some(saved) = undo {
+        index.undo_staging(&saved)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn grant_auto_delete(
@@ -302,6 +310,8 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
         if let Some(warning) = missing_job_warning(&index, &home) {
             let _ = response_tx.send(Response::Error(warning));
         }
+        // A review can outlive the screen if the user quits while it is still being prepared.
+        let mut staged = std::collections::BTreeMap::new();
         while let Ok(first) = request_rx.recv() {
             // Coalesce bursts: many queued refreshes cost one query.
             let mut batch = vec![first];
@@ -309,6 +319,14 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
             let mut refresh = false;
             for request in batch {
                 let send = |r: Response| response_tx.send(r).is_ok();
+                let rollback = match &request {
+                    Request::PrepareDeleteKeeping { undo, .. }
+                    | Request::PrepareDeleteAlone { undo, .. } => undo.first().copied(),
+                    Request::Delete(plan) if plan.requested.len() == 1 => {
+                        plan.requested.first().copied()
+                    }
+                    _ => None,
+                };
                 let outcome: anyhow::Result<()> = (|| {
                     match request {
                         Request::Summary => refresh = true,
@@ -353,6 +371,7 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                         Request::Unmark(ids) => {
                             for id in ids {
                                 index.unmark(id)?;
+                                staged.remove(&id);
                             }
                             send(Response::Info("Removed from OMG Trash.".into()));
                             refresh = true;
@@ -391,7 +410,11 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                         }
                         Request::DeleteNow { path, allocated } => {
                             refresh = true;
-                            let (plan, undo) = stage_delete(&mut index, &home, &path, allocated)?;
+                            let (plan, saved) = stage_delete(&mut index, &home, &path, allocated)?;
+                            let undo = saved.iter().map(|item| item.id).collect();
+                            if let Some(item) = saved {
+                                staged.insert(item.id, item);
+                            }
                             send(Response::DeletePlan {
                                 plan: Box::new(plan),
                                 undo,
@@ -448,7 +471,7 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                             index.discard_plan(&fingerprint);
                             refresh |= !undo.is_empty();
                             for id in undo {
-                                index.unmark(id)?;
+                                undo_staging(&index, staged.remove(&id))?;
                             }
                             send(Response::Info("Cancelled. Nothing was deleted.".into()));
                         }
@@ -491,12 +514,21 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                                 &fingerprint,
                                 &home,
                             )?)));
+                            for id in &plan.requested {
+                                staged.remove(id);
+                            }
                             refresh = true;
                         }
                     }
                     Ok(())
                 })();
                 if let Err(error) = outcome {
+                    if let Some(id) = rollback {
+                        refresh = true;
+                        if let Err(error) = undo_staging(&index, staged.remove(&id)) {
+                            let _ = response_tx.send(Response::Error(format!("{error:#}")));
+                        }
+                    }
                     let _ = response_tx.send(Response::Error(format!("{error:#}")));
                 }
             }
@@ -506,8 +538,13 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                     Err(error) => Response::Error(format!("{error:#}")),
                 };
                 if response_tx.send(message).is_err() {
-                    return;
+                    break;
                 }
+            }
+        }
+        for entry in staged.into_values() {
+            if let Err(error) = undo_staging(&index, Some(entry)) {
+                let _ = response_tx.send(Response::Error(format!("{error:#}")));
             }
         }
     });

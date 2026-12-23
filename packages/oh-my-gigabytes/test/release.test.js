@@ -14,7 +14,7 @@ const { hostTarget, signedMessage, verifyArtifact } = require('../lib/verify');
 const { resolveArtifact } = require('../bin/omg');
 
 function fixture(t) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'omg-package-test-'));
+  const directory = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'omg-package-test-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   const publicFile = path.join(directory, 'release-public.pem');
@@ -66,7 +66,7 @@ test('a release assembled without naming a variant is analysis-only', t => {
 });
 
 test('a binary for another architecture is not executed during assembly', t => {
-  if (process.platform !== 'linux' || process.arch !== 'x64') t.skip('needs an x86_64 Linux host');
+  if (process.platform !== 'linux' || process.arch !== 'x64') return t.skip('needs an x86_64 Linux host');
   const f = fixture(t);
   const elf = Buffer.alloc(64);
   Buffer.from('7f454c46', 'hex').copy(elf);
@@ -268,12 +268,14 @@ test('sign-release refuses a binary that does not match its recorded digest, a m
   assert.throws(() => signRelease({ ...options, out: f.directory, skipAttestation: true }), /already exists/);
 });
 
-test('a real build cannot be signed with a capability its own doctor does not report', t => {
-  const real = path.resolve(__dirname, '../../../target/debug/omg');
-  if (process.platform !== 'linux' || !fs.existsSync(real) || process.arch !== 'x64') t.skip('needs a runnable x86_64 Linux omg binary');
+const nativeBinary = path.resolve(__dirname, '../../../target/debug/omg');
+const canRunNative = (process.platform === 'linux' || (process.platform === 'darwin' && process.arch === 'arm64'))
+  && fs.existsSync(nativeBinary);
+
+test('a real build cannot be signed with a capability its own doctor does not report', { skip: !canRunNative }, t => {
   const f = fixture(t);
   const out = path.join(f.directory, 'release-mislabel');
-  assert.throws(() => assemble({ binary: real, target: f.target, version: f.version, publicKey: f.publicFile, privateKey: f.privateFile, out, variant: 'analysis-only' }), /reports cleanup/);
+  assert.throws(() => assemble({ binary: nativeBinary, target: hostTarget(), version: f.version, publicKey: f.publicFile, privateKey: f.privateFile, out, variant: 'analysis-only' }), /reports cleanup/);
   assert.equal(fs.existsSync(out), false, 'nothing is written when the claim is wrong');
 });
 
@@ -380,11 +382,10 @@ test('unprovisioned source wrapper never executes a binary', t => {
 });
 
 test('offline npm install with scripts disabled runs verified native binary and uninstalls', {
-  skip: process.platform !== 'linux' || !fs.existsSync(path.resolve(__dirname, '../../../target/debug/omg')),
+  skip: !canRunNative,
   timeout: 60000,
 }, t => {
   const f = fixture(t);
-  const nativeBinary = path.resolve(__dirname, '../../../target/debug/omg');
   const nativeOut = path.join(f.directory, 'real-release');
   // target/debug/omg is the default (full) build, so it must be signed as the full variant.
   assemble({ binary: nativeBinary, target: hostTarget(), version: f.version,
