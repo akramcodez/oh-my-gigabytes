@@ -877,7 +877,7 @@ async function cancel(plan, quiet) {
 }
 
 function theme() {
-  return localStorage.getItem("omg-theme") || "auto";
+  return localStorage.getItem("omg-theme") || "light";
 }
 
 function applyTheme() {
