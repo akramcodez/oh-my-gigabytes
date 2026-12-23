@@ -37,6 +37,24 @@ The first launch scans your home folder. On macOS, give your terminal Full Disk 
 
 <img src="https://raw.githubusercontent.com/akramcodez/oh-my-gigabytes/main/.github/screenshot-dark.png" alt="The same OMG interface in the dark theme" width="100%">
 
+## Web mode
+
+To explore disk usage in your browser, run this command in a terminal.
+
+```sh
+omg web
+```
+
+Start in **Overview** to see free space, your largest folders and what grew since the last scan. Select a category such as **build artifacts** to review the files behind its total.
+
+[Try Web mode with sample data](https://www.oh-my-gigabytes.com/playground/web.html#overview) · [Web mode guide](https://www.oh-my-gigabytes.com/docs#web-mode)
+
+<img src="https://raw.githubusercontent.com/akramcodez/oh-my-gigabytes/8cebacd2c8fc85f28f0fe7d5d009f7a926eaa146/.github/web-light.jpg" alt="OMG Web Overview in Light mode showing disk usage, largest items, findings by category, growth and OMG Trash" width="100%">
+
+<img src="https://raw.githubusercontent.com/akramcodez/oh-my-gigabytes/8cebacd2c8fc85f28f0fe7d5d009f7a926eaa146/.github/web-dark.jpg" alt="The same OMG Web Overview in Dark mode" width="100%">
+
+The server listens only on `127.0.0.1`. Use `omg web --no-open` to open the one-time link yourself. Press `Ctrl+C` in the terminal to stop the server.
+
 ## Keys
 
 | Key | Does |
@@ -60,6 +78,7 @@ omg tree ~/Library                   # largest folders and files under a path
 omg clean --category logs_and_temp   # preview; add --confirm <fingerprint> to delete
 omg docker clean                     # unused Docker data, removed by Docker itself
 omg doctor                           # health check
+omg web                              # open the local browser interface
 ```
 
 `omg --help` lists every command.
