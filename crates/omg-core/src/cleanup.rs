@@ -2012,7 +2012,7 @@ mod unix {
     #[cfg(target_os = "macos")]
     use crate::platform::macos as os;
     use rustix::fd::OwnedFd;
-    use rustix::fs::{self, AtFlags, Dir, Mode, OFlags};
+    use rustix::fs::{self, AtFlags, Dir, Mode};
     use std::ffi::CString;
 
     const MAX_ENTRIES: u64 = 5_000_000;
@@ -2052,17 +2052,23 @@ mod unix {
             .then(|| format!("{}.{}", x.stx_btime.tv_sec, x.stx_btime.tv_nsec))
     }
 
+    // A bind mount can share its parent's device. Enforce the boundary on every open,
+    // including the second walk after preflight.
+    fn open_directory(parent: &OwnedFd, relative: &Path) -> Result<OwnedFd> {
+        #[cfg(target_os = "linux")]
+        let dir = os::acquire(parent, relative, true);
+        #[cfg(target_os = "macos")]
+        let dir = os::acquire(parent, relative);
+        dir
+    }
+
     fn open_parent(
         root_fd: &OwnedFd,
         relative: &Path,
     ) -> std::result::Result<(OwnedFd, CString), String> {
         let name = relative.file_name().ok_or("no file name")?.to_os_string();
         let above = relative.parent().unwrap_or(Path::new(""));
-        #[cfg(target_os = "linux")]
-        let parent = os::acquire(root_fd, above, true);
-        #[cfg(target_os = "macos")]
-        let parent = os::acquire(root_fd, above);
-        let parent = parent
+        let parent = open_directory(root_fd, above)
             .map_err(|_| "parent folder moved, redirected or became inaccessible".to_string())?;
         let cname = CString::new(platform::raw(Path::new(&name)).map_err(|e| e.to_string())?)
             .map_err(|_| "invalid name".to_string())?;
@@ -2112,13 +2118,8 @@ mod unix {
             fs::unlinkat(&parent, &cname, AtFlags::empty()).map_err(|e| e.to_string())?;
             return Ok((1, 0));
         }
-        let dir = fs::openat(
-            &parent,
-            &cname,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .map_err(|_| "folder could not be opened safely".to_string())?;
+        let dir = open_directory(&parent, &os::name(&cname))
+            .map_err(|_| "folder could not be opened safely".to_string())?;
         let opened = fs::fstat(&dir).map_err(|e| e.to_string())?;
         if identity(&opened) != item.identity {
             return Err("folder was swapped during the check; skipped".into());
@@ -2165,7 +2166,8 @@ mod unix {
             if *seen > MAX_ENTRIES {
                 return Err("too many entries to verify safely".into());
             }
-            let child = relative.join(os::name(&name));
+            let component = os::name(&name);
+            let child = relative.join(&component);
             if let Some(reason) = hazard(&stat) {
                 return Err(format!("contains {reason} ({})", child.display()));
             }
@@ -2174,13 +2176,8 @@ mod unix {
                 if device(&stat) != dev {
                     return Err("contains a mount point; skipped".into());
                 }
-                let sub = fs::openat(
-                    dir,
-                    &name,
-                    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-                    Mode::empty(),
-                )
-                .map_err(|_| "a folder inside could not be opened".to_string())?;
+                let sub = open_directory(dir, &component)
+                    .map_err(|_| "a folder inside could not be opened".to_string())?;
                 check_tree(&sub, &child, dev, check, seen)?;
             }
         }
@@ -2208,7 +2205,8 @@ mod unix {
         let (mut removed, mut failed) = (0, 0);
         for (name, stat) in list {
             // Checked above, but something may have changed since; never remove one regardless.
-            let child = relative.join(os::name(&name));
+            let component = os::name(&name);
+            let child = relative.join(&component);
             if hazard(&stat).is_some() || check.validate(&child, os::entry(&child, &stat)).is_err()
             {
                 failed += 1;
@@ -2219,12 +2217,7 @@ mod unix {
                     failed += 1;
                     continue;
                 }
-                match fs::openat(
-                    dir,
-                    &name,
-                    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-                    Mode::empty(),
-                ) {
+                match open_directory(dir, &component) {
                     Ok(sub)
                         if fs::fstat(&sub)
                             .is_ok_and(|s| s.st_ino == stat.st_ino && device(&s) == dev) =>

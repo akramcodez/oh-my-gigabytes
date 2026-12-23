@@ -2,6 +2,12 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Linux directory boundary checks (2026-12-23)
+
+Tested against base `5af99e2` with Rust 1.95.0. On a disposable Linux arm64 VM (6.8.0-117-generic, ext4), built with `cargo test --locked -p omg-core --test cleanup --test scanner --test rollup --no-run` and ran each resulting test binary with `--quiet` as an ordinary user. 93 passed. The mount and Btrfs tests were ignored by default. In a private mount namespace in that VM, ran `sudo unshare --mount --propagation private "$cleanup_test" --ignored --exact linux_directory_boundaries` on the reviewed test binary. The extra test passed. Both automatic and confirmed deletion skipped the folder, both files remained and a fresh scan excluded the mount. Btrfs and older kernels remain untested for this change.
+
+On macOS 27.2.1 arm64, APFS, `cargo test --locked -p omg-core --test cleanup --test scanner --test rollup` passed 96 tests with a canonical TMPDIR. `cargo clippy -p omg-core --all-targets --locked -- -D warnings` passed on both systems and additionally with `--no-default-features` on Linux. No production-signed build tested.
+
 ## Permanent deletion release checks (2026-12-23)
 
 On Apple silicon, macOS 27.2.1 (Darwin 27.2.0), APFS, Rust 1.95.0 and Node 22.23.4, tested the CLI sources at `cf982a8` with a canonical `TMPDIR`, `OMG_REQUIRE_DISK_IMAGES=1` and `OMG_NO_UPDATE_CHECK=1`. Ran `cargo fmt --all -- --check`, `node --check crates/omg-cli/src/web/assets/app.js`, `cargo clippy -p omg-cli --all-targets --locked -- -D warnings` and `cargo test -p omg-cli --locked`. Repeated Clippy and tests with `--no-default-features`. Both passed, with 68 and 64 tests respectively. After `cargo build -p omg-cli --locked`, `python3 -I -m unittest discover -s tests -p 'test_*.py' -v` passed five terminal tests and skipped three Windows tests.
