@@ -2,6 +2,36 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Release review after the Web playground (2026-12-23)
+
+Tested on Apple silicon, macOS 27.2.1, APFS, Rust 1.95.0 and Node 22.23.4. Started from PR 104 at `515f109`. The [nine platform jobs and supply-chain checks](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51248058099) passed there **before** these fixes. The combined local Rust changes at `c0a8226` passed 239 default and 150 analysis-only tests. The release version was still 0.3.0.
+
+```sh
+export TMPDIR=$(cd "$TMPDIR" && pwd -P)
+export OMG_REQUIRE_DISK_IMAGES=1 OMG_NO_UPDATE_CHECK=1
+cargo fmt --all -- --check
+git diff --check 515f109
+node --check crates/omg-cli/src/web/assets/app.js
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy --workspace --all-targets --locked --no-default-features -- -D warnings
+cargo test --workspace --locked --no-fail-fast
+cargo test --workspace --locked --no-default-features --no-fail-fast
+cargo build -p omg-cli --locked --no-default-features
+cargo build -p omg-cli --locked
+python3 -I -m unittest discover -s tests -p 'test_*.py' -v
+python3 -I scripts/qualify-delete.py --binary "$q/checked" --root "$q" --report "$q/results.json"
+node --test packages/oh-my-gigabytes/test/release.test.js
+(cd website && node --test scripts/playground.test.mjs && npm run lint && npm run typecheck && npm run build && cmp public/playground/app.css ../crates/omg-cli/src/web/assets/app.css)
+```
+
+Used a shared Cargo target directory and a private scratch directory `$q`. Copied the default binary to `$q/checked` and to the test trees' `target/debug/omg`. Five Unix PTY tests passed and three ConPTY tests skipped. All seven APFS scenarios passed. The launcher passed 24 tests including offline install, scan, reinstall and uninstall using a throwaway key. One Linux x64 test skipped. Both playground tests passed and the site generated 38 pages.
+
+Before the fixes, isolated tests reproduced deletion of a newly added protected file after single-folder review, removal of a held child via its parent in an automatic run, and a temporary saved entry left after interrupting a terminal review. The corresponding regressions passed after the fixes. The cleanup suite passed 80 tests. The Web tests include cancellation, an expired plan, mismatched identity and shutdown. A private CLI smoke script ran 26 commands on the default build and 24 on analysis-only, checking that the sample tree was unchanged and no jobs were registered.
+
+With a disposable HOME, XDG_CONFIG_HOME and state directory, ran `omg --state-dir "$q/state" web --no-open`. In the built-in browser, a cancellation preserved the 55 MiB fixture and a confirmed deletion removed only that folder and recorded it in history. During the fix, a second confirmation refused a changed folder and the protected files matched the backup. Reload cancelled a pending review. The final analysis-only Web build scanned 65,839 entries with zero errors, offered no permanent delete in Trash and retained scan 1 after scan 2 was cancelled. Verified the stopped database with `sqlite3 "file:$q/readonly-web/index.sqlite?immutable=1" 'select id,state from scans; select * from active;'`. In a separate PTY run, cancelling a rescan retained scan 1 and retry published scan 3.
+
+The patched Linux and Windows builds, real scheduler registration, forced process termination, live Docker removal, external drives, iCloud and production-signed artifacts remain unverified in this pass. Permanent deletion remains development-unqualified.
+
 ## Dropdowns and interface cleanup (2026-12-23)
 
 On macOS 27.2.1 arm64 with Node 22.23.4, repeated the commands below with `TMPDIR=$(cd "$TMPDIR" && pwd -P) cargo test -q -p omg-cli --bin omg --locked` for all 54 binary tests and ran `cargo clippy -p omg-cli --all-targets --locked -- -D warnings`. All passed, including both playground tests and the 38-page production build. With npm lifecycle hooks disabled, the first CSS comparison exposed a stale demo. Running the generator directly in the dev and build commands fixed the build comparison.

@@ -1,6 +1,6 @@
 # Development distribution, authenticity and installation
 
-Status: `0.1.0-beta.1` (npm `latest`) and `0.1.0-beta.2` (npm `beta`) are published. The next release is **`0.1.0`** on npm `latest` (owner decision 2026-11-17); see [Current state](#current-state). Every release is a development preview for Linux, Windows and macOS whose binaries include permanent delete, declared `development-unqualified` (macOS since the owner's decision of 2026-11-07, APFS only). See [Releasing a version](#releasing-a-version) and [Not passed yet](#not-passed-yet). The analysis-only variant (`--no-default-features`, delete compiled out) is still built and tested in CI. OS Trash is not implemented.
+The latest published version is `0.3.0`. See [Current state](#current-state) for the published packages and verification results. Every release is a development preview for Linux, Windows and macOS whose binaries include permanent delete, declared `development-unqualified` (macOS since the owner's decision of 2026-11-07, APFS only). See [Releasing a version](#releasing-a-version) and [Not passed yet](#not-passed-yet). The analysis-only variant (`--no-default-features`, delete compiled out) is still built and tested in CI. OS Trash is not implemented.
 
 ## What exists
 
