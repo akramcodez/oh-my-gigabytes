@@ -323,8 +323,7 @@ pub struct Meta {
     pub links: u64,
     pub modified_ns: i64,
     pub changed_ns: i64,
-    /// Set when reading would recall or hydrate content (cloud and offline placeholders). Such
-    /// objects are recorded as excluded and never read or descended.
+    /// Native exclusions, including mount boundaries and cloud placeholders.
     pub restricted: Option<&'static str>,
 }
 
@@ -527,6 +526,63 @@ pub mod linux {
     pub fn dir_meta(dir: &Dir) -> Result<Meta> {
         Ok(meta(&fs::fstat(dir)?))
     }
+    fn child_meta(dir: &Dir, name: &CStr) -> Result<Meta> {
+        use fs::{StatxAttributes, StatxFlags};
+        let flags = AtFlags::SYMLINK_NOFOLLOW;
+        // statx reports bind mounts even when the device number is unchanged.
+        let stat = match fs::statx(dir, name, flags, StatxFlags::BASIC_STATS) {
+            Ok(stat)
+                if stat
+                    .stx_attributes_mask
+                    .contains(StatxAttributes::MOUNT_ROOT) =>
+            {
+                stat
+            }
+            // Older kernels and restricted environments may lack mount attributes.
+            Ok(_) | Err(rustix::io::Errno::NOSYS | rustix::io::Errno::PERM) => {
+                let mut child = meta(&fs::statat(dir, name, flags)?);
+                if child.kind == "directory"
+                    && let Err(error) = acquire(
+                        dir,
+                        Path::new(std::ffi::OsStr::from_bytes(name.to_bytes())),
+                        false,
+                    )
+                    && error.downcast_ref::<rustix::io::Errno>() == Some(&rustix::io::Errno::XDEV)
+                {
+                    child.restricted = Some("mount boundary not crossed");
+                }
+                return Ok(child);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let volume = fs::makedev(stat.stx_dev_major, stat.stx_dev_minor);
+        let kind = match FileType::from_raw_mode(stat.stx_mode.into()) {
+            FileType::RegularFile => "file",
+            FileType::Directory => "directory",
+            FileType::Symlink => "symlink",
+            _ => "special",
+        };
+        let ns = |t: fs::StatxTimestamp| {
+            t.tv_sec
+                .saturating_mul(1_000_000_000)
+                .saturating_add(t.tv_nsec.into())
+        };
+        Ok(Meta {
+            identity: format!("{}:{}", volume, stat.stx_ino),
+            kind,
+            volume,
+            apparent: stat.stx_size,
+            allocated: stat.stx_blocks.saturating_mul(512),
+            links: stat.stx_nlink.into(),
+            modified_ns: ns(stat.stx_mtime),
+            changed_ns: ns(stat.stx_ctime),
+            restricted: stat
+                .stx_attributes
+                .contains(StatxAttributes::MOUNT_ROOT)
+                .then_some("mount boundary not crossed"),
+        })
+    }
+
     /// Visit every child of `dir` (no `.` or `..`) with metadata read relative to the open
     /// directory. Returns `Ok(false)` if `visit` stopped the walk early.
     pub fn for_each_child(
@@ -541,11 +597,7 @@ pub mod linux {
                 continue;
             }
             let name = OsString::from_vec(bytes.to_vec());
-            // One no-follow stat relative to the open directory; it describes the object that
-            // currently has this name and never follows a link.
-            let metadata = fs::statat(dir, value.file_name(), AtFlags::SYMLINK_NOFOLLOW)
-                .map(|stat| meta(&stat))
-                .map_err(anyhow::Error::from);
+            let metadata = child_meta(dir, value.file_name());
             if !visit(name, metadata)? {
                 return Ok(false);
             }

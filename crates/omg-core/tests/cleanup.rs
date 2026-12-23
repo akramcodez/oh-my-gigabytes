@@ -3756,3 +3756,65 @@ fn other_protected_items_inside_still_refuse_a_folder_on_its_own() {
     assert!(error.contains("media library"), "{error}");
     assert!(h.join("mixed/Old.photoslibrary/photo").exists());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires a private Linux mount namespace with mount permission"]
+fn linux_directory_boundaries() {
+    use std::process::Command;
+
+    let (home, state) = setup();
+    let root = home.path();
+    let source = tempfile::tempdir().unwrap();
+    let mounted = root.join("work/data");
+    fs::create_dir_all(&mounted).unwrap();
+    fs::write(root.join("work/sibling"), b"keep").unwrap();
+    fs::write(source.path().join("sentinel"), b"keep").unwrap();
+    age_for(root, &["work/sibling", "work/data", "work"], 10);
+    let mut index = Index::open(state.path()).unwrap();
+    scan(&mut index, root);
+    index.mark(b"work", 0, root).unwrap();
+    let plan = index
+        .prepare_delete(&[id_of(&index, b"work")], root)
+        .unwrap();
+    assert_eq!(plan.items.len(), 1);
+
+    struct Mount<'a>(&'a Path);
+    impl Drop for Mount<'_> {
+        fn drop(&mut self) {
+            let _ = Command::new("umount").arg(self.0).status();
+        }
+    }
+    assert!(
+        Command::new("mount")
+            .arg("--bind")
+            .arg(source.path())
+            .arg(&mounted)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let _mount = Mount(&mounted);
+    index.grant_auto_delete(7, false, true).unwrap();
+    backdate_marked(state.path(), 8);
+    assert_eq!(index.auto_preview(root).unwrap().due.len(), 1);
+    let outcome = index.auto_run(root).unwrap();
+    assert_eq!(outcome.deleted, 0);
+    assert_eq!(outcome.skipped, 1);
+    let report = index
+        .delete_permanently(&plan, &plan.fingerprint, root)
+        .unwrap();
+    assert!(report.deleted.is_empty());
+    assert_eq!(report.skipped.len(), 1);
+    assert_eq!(fs::read(source.path().join("sentinel")).unwrap(), b"keep");
+    assert_eq!(fs::read(root.join("work/sibling")).unwrap(), b"keep");
+
+    scan(&mut index, root);
+    let entry = index.entry(b"work/data").unwrap().unwrap();
+    assert_eq!(
+        entry.excluded.as_deref(),
+        Some("mount boundary not crossed")
+    );
+    assert!(index.entry(b"work/data/sentinel").unwrap().is_none());
+    assert!(index.mark(b"work/data", 0, root).is_err());
+}
