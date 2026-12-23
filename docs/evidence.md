@@ -2,6 +2,10 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## 0.4.1 candidate
+
+Based on `caf2696` after [all 13 PR checks](https://github.com/akramcodez/oh-my-gigabytes/pull/115/checks) passed. On macOS 27.2.1 arm64 with Node 22.23.4, `cargo fmt --all -- --check` and `cargo build --offline -p omg-cli --locked` passed. `target/debug/omg --version` reported `omg 0.4.1`. `cargo test --offline -p omg-cli --locked` passed 69 tests. With the build directory linked at `target`, `node --test packages/oh-my-gigabytes/test/release.test.js` passed 24 tests including the native offline installation. One test requires Linux x64. Candidate CI, release artifacts, production signing and signed release smoke tests remain pending.
+
 ## Web folder navigation (unreleased)
 
 On macOS, `cargo build --offline --locked -p omg-cli` and `cargo test --offline -p omg-cli --locked` passed (69 tests). In `omg web --no-open`, the built-in browser showed the primary hover colour, single-click navigation at the row centre and chevron, Shift-click inspection and parent navigation. A local timing probe (`python3 ../dirbench.py "$CARGO_TARGET_DIR/debug/omg"`, session-only script) made four sequential GETs to `/api/dir` for each of five directories in a 651,006-entry index. Median response time including JSON decoding went from 45 to 8.5 ms. This excludes browser rendering. Windows and Linux remain unverified for this change.

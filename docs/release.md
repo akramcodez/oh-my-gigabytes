@@ -1,6 +1,6 @@
 # Development distribution, authenticity and installation
 
-The latest published version is `0.3.0`. The candidate for the next development preview is `0.4.0`. See [Current state](#current-state) for the published packages and verification results. Every release is a development preview for Linux, Windows and macOS whose binaries include permanent delete, declared `development-unqualified` (macOS since the owner's decision of 2026-11-07, APFS only). See [Releasing a version](#releasing-a-version) and [Not passed yet](#not-passed-yet). The analysis-only variant (`--no-default-features`, delete compiled out) is still built and tested in CI. OS Trash is not implemented.
+The latest published version is `0.4.0`. The candidate for the next development preview is `0.4.1`. See [Current state](#current-state) for the published packages and verification results. Every release is a development preview for Linux, Windows and macOS whose binaries include permanent delete, declared `development-unqualified` (macOS since the owner's decision of 2026-11-07, APFS only). See [Releasing a version](#releasing-a-version) and [Not passed yet](#not-passed-yet). The analysis-only variant (`--no-default-features`, delete compiled out) is still built and tested in CI. OS Trash is not implemented.
 
 ## What exists
 
@@ -29,10 +29,10 @@ The assembly output parent must already exist; output itself must not exist. Exa
 node scripts/assemble-release.js \
   --binary target/release/omg \
   --target linux-x64-gnu \
-  --version 0.4.0 \
+  --version 0.4.1 \
   --public-key /trusted/key-location/omg-release-public.pem \
   --private-key /private/key-location/omg-release-private.pem \
-  --out /existing/output-parent/omg-0.4.0
+  --out /existing/output-parent/omg-0.4.1
 ```
 
 Private keys must match the explicitly supplied public root and have restrictive permissions on Unix. The source trust file contains **no trusted key** and cannot launch unsigned payloads. Assembly pins the supplied public key only in generated packages, reports its SHA-256 SPKI fingerprint, verifies the final artifact and refuses to overwrite existing output. Binary ELF64/PE/Mach-O architecture is checked against the target; ABI/OS minimum versions still require native tests.
@@ -104,7 +104,7 @@ Everything below runs on a commit that has passed `Checks`. Steps marked **owner
 3. **Sign (owner).** With the production key kept outside the repository and `gh` 2.49 or newer:
 
    ```sh
-   node scripts/sign-release.js --artifacts ci-artifacts --version 0.4.0 \
+   node scripts/sign-release.js --artifacts ci-artifacts --version 0.4.1 \
      --public-key /safe/release-public.pem --private-key /safe/release-private.pem \
      --out signed --repo akramcodez/oh-my-gigabytes
    ```
@@ -129,7 +129,7 @@ A user verifies a manual download with `sha256sum -c SHA256SUMS` in the download
 
 ## Current state
 
-Published: `0.3.0` (npm `latest` and GitHub Release `v0.3.0`, 2026-12-15), `0.2.1` (2026-11-29), `0.2.0` (2026-11-27), `0.1.0` (2026-11-21), `0.1.0-beta.2` (npm `beta`) and `0.1.0-beta.1`. `0.3.0` declares `cleanup: development-unqualified`. It adds `omg web`, the update option, adding every finding that is not protected to OMG Trash, and deleting one folder with the key or database files inside after a second confirmation (`CHANGELOG.md`).
+Published: `0.4.0` (npm `latest` and [GitHub Release `v0.4.0`](https://github.com/akramcodez/oh-my-gigabytes/releases/tag/v0.4.0), 2026-12-23), `0.3.0` (2026-12-15), `0.2.1` (2026-11-29), `0.2.0` (2026-11-27), `0.1.0` (2026-11-21), `0.1.0-beta.2` (npm `beta`) and `0.1.0-beta.1`. `0.3.0` declares `cleanup: development-unqualified`. It adds `omg web`, the update option, adding every finding that is not protected to OMG Trash, and deleting one folder with the key or database files inside after a second confirmation (`CHANGELOG.md`).
 
 `0.3.0` was built by `Release build` run 49215568536 on `ed2b00f` and signed with the production key, fingerprint (`KEY-FINGERPRINT.txt`) `01deacfe588025e045419b57c4f39abd9f151294c8310e0a0dd28a18c9d9adc0`, unchanged since `0.1.0`. The dependency updates merged after that commit (ctrlc, getrandom, rusqlite) are not in it. Checks:
 - Mac: the signed package installed and run, with refusals, deletes in a throwaway home, a tampered binary and a home scan ([macos-evidence.md](macos-evidence.md)).
