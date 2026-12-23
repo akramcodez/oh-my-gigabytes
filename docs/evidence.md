@@ -2,6 +2,10 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Playground navigation and shared theme (2026-12-23)
+
+On macOS 27.2.1 arm64 with Node 22.23.4, ran `node --check crates/omg-cli/src/web/assets/app.js` and in website ran `node --test scripts/playground.test.mjs`, `npm run lint`, `npm run typecheck`, `npm run build` and `cmp public/playground/app.css ../crates/omg-cli/src/web/assets/app.css`. Both tests passed and 38 pages built. With `npm run dev -- --hostname 127.0.0.1 --port 4328`, followed the homepage link to the Web mode guide, the sample playground and back. Checked light and dark changes from each side with eight same-origin tabs after reloading older pages. Viewed the generated headers at 320 and 431 CSS pixels in local frames. Other browser engines were not tested.
+
 ## Release review after the Web playground (2026-12-23)
 
 Tested on Apple silicon, macOS 27.2.1, APFS, Rust 1.95.0 and Node 22.23.4. Started from PR 104 at `515f109`. The [nine platform jobs and supply-chain checks](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51248058099) passed there **before** these fixes. The combined local Rust changes at `c0a8226` passed 239 default and 150 analysis-only tests. The release version was still 0.3.0.

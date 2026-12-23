@@ -346,7 +346,8 @@ const slug = (name: string) => name.replace(/^omg\s*/, "").replace(/[^a-z0-9]+/g
 const NAV: NavLink[] = [
   { href: "#start", label: "Getting started" },
   { href: "#words", label: "Words you will see" },
-  { href: "#interface", label: "The interface" },
+  { href: "#interface", label: "Terminal interface" },
+  { href: "#web-mode", label: "Web mode" },
   ...GROUPS.map((g) => ({
     href: `#${g.id}`,
     label: g.title,
@@ -456,9 +457,9 @@ export default function Docs() {
         </section>
 
         <section className="docs-section" aria-labelledby="interface">
-          <H2 id="interface">The interface</H2>
+          <H2 id="interface">Terminal interface (TUI)</H2>
           <p>
-            Run <code>omg</code> with no command to open it. It has five tabs, switched with the number keys:
+            Run <code>omg</code> in a terminal. Press a number key to switch between the five views.
           </p>
           <ol className="tabs-list">
             {TABS.map(([tab, meaning], i) => (
@@ -493,6 +494,21 @@ export default function Docs() {
               </tbody>
             </table>
           </div>
+        </section>
+
+        <section className="docs-section" aria-labelledby="web-mode">
+          <H2 id="web-mode">Web mode</H2>
+          <p>
+            Run <code>omg web</code> in a terminal and keep it open. Your browser connects to OMG on this computer
+            and uses the same scan and saved list as the terminal. Press <kbd>Ctrl</kbd> + <kbd>C</kbd> in the terminal to stop it.
+          </p>
+          <p>
+            Choose <strong>Scan</strong>, open <strong>Browse</strong> to explore folders, then check <strong>Findings</strong>.
+            Adding an item to <strong>OMG Trash</strong> saves it for review. It stays on disk.
+          </p>
+          <p>
+            <a href="/playground/web.html">Try Web mode with sample data</a> or see the <a href="#cmd-web">launch options</a>.
+          </p>
         </section>
 
         {GROUPS.map((group) => (
