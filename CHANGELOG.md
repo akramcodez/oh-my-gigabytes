@@ -2,6 +2,14 @@
 
 Notable changes to OMG (Oh My Gigabytes). Every release is a development preview; full notes are on the [releases page](https://github.com/akramcodez/oh-my-gigabytes/releases).
 
+## 0.4.0 (unreleased)
+
+- **Web mode.** Run `omg web` for a full-window view of disk usage. Choose Folder ruler, Block map or Folder columns in Options. Overview and Browse now share folder rows and protection indicators.
+- **Scanning.** The Web scan indicator changes pace with progress. Reloading after a scan shows the latest results. Startup housekeeping no longer looks like another running scan.
+- **Cleanup safeguards.** Web and terminal reviews show the full list of protected files for a single folder. OMG refuses the exception if the list exceeds 2,000 files or an unreviewed protected file appears. Auto delete respects holds across nested entries and the waiting period of a saved child.
+- **Review cancellation.** Interrupting a terminal review or reloading a Web review clears temporary entries while preserving previously saved items. Web mode marks space savings as estimates.
+- **Playground.** Try Web mode from the website using sample data. The playground follows the website theme and has a link back to the homepage.
+
 ## 0.3.0 (2026-12-15)
 
 - **`omg web`, the interface in a browser.** `omg web` serves the same interface on 127.0.0.1 only and prints a link: Overview, Browse, Findings, OMG Trash, Deleted and Options (auto trash, auto delete, theme, Docker). The link carries a one-time code that the page trades for a session token; every request must name this server in `Host` and `Origin`, and changes also need a JSON body and no cross-site request. Deleting uses the same confirmed plan and `delete_permanently` path as the terminal interface, and the page sends back only the plan's fingerprint. `--port N` picks a port and `--no-open` only prints the link.

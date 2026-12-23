@@ -1,6 +1,6 @@
 # Security policy
 
-OMG is a development preview. Release `0.3.0` includes an unqualified permanent-delete feature on Linux, Windows and macOS, which deletes files only after you confirm an exact plan. A build made with `--no-default-features` compiles delete out.
+OMG is a development preview. Full builds include development-unqualified permanent deletion on Linux, Windows and macOS. Deletion requires a confirmed plan or explicit standing permission for auto delete. A build made with `--no-default-features` compiles delete out.
 
 ## Reporting a vulnerability
 
