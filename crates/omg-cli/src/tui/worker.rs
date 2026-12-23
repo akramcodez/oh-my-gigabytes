@@ -365,7 +365,9 @@ pub fn spawn(state: PathBuf) -> (Sender<Request>, Receiver<Response>) {
                                 omg_core::cleanup::Gate::Warn(_) => " (inside a Git repo)",
                                 _ => "",
                             };
-                            send(Response::Info(format!("Added to OMG Trash{note}.")));
+                            send(Response::Info(format!(
+                                "Saved in OMG Trash for review{note}. No files moved."
+                            )));
                             refresh = true;
                         }
                         Request::Unmark(ids) => {

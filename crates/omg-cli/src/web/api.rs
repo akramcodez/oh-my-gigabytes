@@ -271,7 +271,9 @@ impl Server {
                     omg_core::cleanup::Gate::Warn(_) => " (inside a Git repo)",
                     _ => "",
                 };
-                message(&format!("Added to OMG Trash{note}."))
+                message(&format!(
+                    "Saved in OMG Trash for review{note}. No files moved."
+                ))
             }
             ("POST", "/api/trash/remove") => {
                 let index = lock(&self.index);

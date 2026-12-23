@@ -144,6 +144,12 @@ Known issue: `.dmg` files stay protected as disk images, so old installers in th
 
 ## Not passed yet
 
-- Linux ARM64 and Windows on Arm have only hosted-runner evidence; macOS has hosted runners plus one Apple silicon Mac, without an iCloud placeholder inside a scanned folder, a real external drive or a second terminal app.
-- Permanent delete is not qualified on any platform: no recorded native evidence per filesystem, the XFS, Btrfs and old-kernel runs are missing, and the CI-built Linux binary has deleted only under WSL2, not on native Linux hardware. It ships as `development-unqualified` on the owner's decision, with that label in the README, `omg doctor` and the signed manifest.
-- Kernel floor, XFS and Btrfs native runs, service qualification, Windows hard-link totals, ConPTY and virtual-disk matrices, benchmarks, usability review.
+Permanent deletion remains `development-unqualified` on every platform. The [0.4.0 checks](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51256774635) used debug binaries. The [release build](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51259552250) also used `9049865`, before the later Web changes. Repeat the build, signed installation and upgrade checks on the final commit.
+
+- [Linux](linux-qualification.md) requires signed tests on native ext4, Btrfs and tmpfs, including ARM64 coverage. Check kernel 5.6 and confirm XFS allows scanning but refuses deletion. WSL2 and hosted tests cover only part of this matrix.
+- [Windows](windows-evidence.md) needs signed Windows 11 x64 NTFS tests with symlink privileges, junctions and cloud placeholders. Windows on Arm remains experimental and skips deletion qualification.
+- [macOS](macos-evidence.md) needs the signed Apple silicon APFS run and the [hands-on checks](mac-final-check.md), including iCloud placeholders, an external drive and a real terminal app.
+
+For [issue #110](https://github.com/akramcodez/oh-my-gigabytes/issues/110), record the commit, package digest, OS, architecture, filesystem and skipped cases for each environment. In disposable homes verify Web and TUI cancellation, confirmation and rescan, including saved entries, changed or protected files, links, interruption and auto-delete holds. Keep unsupported combinations explicit. Before changing the designation, reconcile the support table, security policy, site, release notes, `omg doctor`, manifest and launcher validation. Check that older signed releases still work.
+
+Other open work includes service qualification, Windows hard-link totals, wider ConPTY and virtual-disk coverage, benchmarks and usability review.

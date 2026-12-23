@@ -1,6 +1,6 @@
 # Linux qualification matrix
 
-Status: **no profile is qualified.** This page records what was actually run, and what is still missing. Updated 2026-11-21. A profile moves to `qualified` only when every capability's native evidence below is recorded and reproducible. Until then `capability::permanent_delete` reports `development-unqualified` for ext-family, tmpfs and Btrfs, and `os_trash` is `unsupported`.
+Status: **no profile is qualified.** This page records what was actually run, and what is still missing. Updated 2026-12-23. A profile moves to `qualified` only when every capability's native evidence below is recorded and reproducible. Until then `capability::permanent_delete` reports `development-unqualified` for ext-family, tmpfs and Btrfs, and `os_trash` is `unsupported`.
 
 ## Capabilities
 
@@ -10,6 +10,12 @@ Status: **no profile is qualified.** This page records what was actually run, an
 | Permanent delete (D15) | Home-only, confirmed plan, revalidated, not recoverable | `development-unqualified` on ext-family, tmpfs, Btrfs |
 | OS Trash | Reversible move to the freedesktop Trash | `unsupported` (see `the OS Trash investigation (Git history)`) |
 | Service | Optional scan-only systemd user unit | Development; Linux-only tests pass here; desktop notifications broken on this host |
+
+## 0.4.0 development checks (2026-12-23)
+
+[CI at `9049865`](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51256774635) ran `scripts/qualify-delete.py` with the debug binary on ext-family runner disks (kernel 6.8.0-1077-azure x86_64 and 7.0.0-1020-azure x86_64 and aarch64) and a Btrfs loop image (7.0.0-1020-azure x86_64). All seven scenarios passed on each with no skips. The ext-family report reads `ext2/ext3` and does not distinguish ext4.
+
+[PR #109](https://github.com/akramcodez/oh-my-gigabytes/pull/109) reports Web launch and terminal startup and quit on WSL2, 258 workspace tests passed with three skips and 72 CLI tests passed on rerun with one Btrfs skip. The exact local revision, kernel, architecture and filesystem were not recorded. Final signed tests on native Linux remain outstanding.
 
 ## Profiles
 

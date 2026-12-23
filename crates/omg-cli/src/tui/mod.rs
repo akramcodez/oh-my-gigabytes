@@ -680,7 +680,7 @@ impl App {
         } else {
             (
                 format!(
-                    "{} item(s) · ≈ {} · this cannot be undone",
+                    "{} item(s) · ≈ {} · bypasses system Trash or Recycle Bin · no undo",
                     plan.items.len(),
                     omg_core::bytes(plan.estimated)
                 ),
@@ -1198,7 +1198,10 @@ impl App {
                 "On battery too."
             }),
             line("K keeps an item out."),
-            ("No undo.".into(), Tone::Danger),
+            (
+                "Bypasses system Trash or Recycle Bin. No undo.".into(),
+                Tone::Danger,
+            ),
         ];
         self.state.menu = Some(Menu {
             page: Default::default(),

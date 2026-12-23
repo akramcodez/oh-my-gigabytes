@@ -813,6 +813,10 @@ fn the_plan_around_protected_items_says_what_stays_and_asks_again() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(body.contains("2 item(s)"), "{body}");
+    assert!(
+        body.contains("bypasses system Trash or Recycle Bin"),
+        "{body}"
+    );
     assert!(body.contains("keeps 2 protected item(s)"), "{body}");
     assert!(
         !body.contains("skipped"),
