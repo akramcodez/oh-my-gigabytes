@@ -2,6 +2,14 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## 0.4.0 candidate (2026-12-23)
+
+On Apple silicon with macOS 27.2.1, APFS, Rust 1.95.0 and Node 22.23.4, the local candidate reported `omg 0.4.0`. The [cleanup and interface fixes](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51250880202) passed nine platform jobs and the supply-chain check before the version change.
+
+With a canonical `TMPDIR`, `OMG_REQUIRE_DISK_IMAGES=1` and `OMG_NO_UPDATE_CHECK=1`, ran `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked --no-fail-fast` and `cargo build -p omg-cli --locked`. Repeated Clippy, tests and build with `--no-default-features`. Formatting and Clippy passed. Rust passed 239 tests by default and 150 in analysis-only mode. Local CLI smoke checks passed 26 and 24 respectively with unchanged fixtures.
+
+Using the default debug build in isolated test directories, `python3 -I -m unittest discover -s tests -p 'test_*.py' -v` passed five terminal tests and skipped three Windows tests. `python3 -I scripts/qualify-delete.py --binary "$q/checked" --root "$q" --report "$q/results.json"` passed seven of seven APFS scenarios in a disposable directory. `node --test packages/oh-my-gigabytes/test/release.test.js` passed 24 and skipped one. The signed candidate packages and the [hands-on Mac checks](mac-final-check.md) remain outstanding. Cleanup remains `development-unqualified`.
+
 ## Playground navigation and shared theme (2026-12-23)
 
 On macOS 27.2.1 arm64 with Node 22.23.4, ran `node --check crates/omg-cli/src/web/assets/app.js` and in website ran `node --test scripts/playground.test.mjs`, `npm run lint`, `npm run typecheck`, `npm run build` and `cmp public/playground/app.css ../crates/omg-cli/src/web/assets/app.css`. Both tests passed and 38 pages built. With `npm run dev -- --hostname 127.0.0.1 --port 4328`, followed the homepage link to the Web mode guide, the sample playground and back. Checked light and dark changes from each side with eight same-origin tabs after reloading older pages. Viewed the generated headers at 320 and 431 CSS pixels in local frames. Other browser engines were not tested.

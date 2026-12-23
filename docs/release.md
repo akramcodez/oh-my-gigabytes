@@ -1,6 +1,6 @@
 # Development distribution, authenticity and installation
 
-The latest published version is `0.3.0`. See [Current state](#current-state) for the published packages and verification results. Every release is a development preview for Linux, Windows and macOS whose binaries include permanent delete, declared `development-unqualified` (macOS since the owner's decision of 2026-11-07, APFS only). See [Releasing a version](#releasing-a-version) and [Not passed yet](#not-passed-yet). The analysis-only variant (`--no-default-features`, delete compiled out) is still built and tested in CI. OS Trash is not implemented.
+The latest published version is `0.3.0`. The candidate for the next development preview is `0.4.0`. See [Current state](#current-state) for the published packages and verification results. Every release is a development preview for Linux, Windows and macOS whose binaries include permanent delete, declared `development-unqualified` (macOS since the owner's decision of 2026-11-07, APFS only). See [Releasing a version](#releasing-a-version) and [Not passed yet](#not-passed-yet). The analysis-only variant (`--no-default-features`, delete compiled out) is still built and tested in CI. OS Trash is not implemented.
 
 ## What exists
 
@@ -29,10 +29,10 @@ The assembly output parent must already exist; output itself must not exist. Exa
 node scripts/assemble-release.js \
   --binary target/release/omg \
   --target linux-x64-gnu \
-  --version 0.3.0 \
+  --version 0.4.0 \
   --public-key /trusted/key-location/omg-release-public.pem \
   --private-key /private/key-location/omg-release-private.pem \
-  --out /existing/output-parent/omg-0.1.0
+  --out /existing/output-parent/omg-0.4.0
 ```
 
 Private keys must match the explicitly supplied public root and have restrictive permissions on Unix. The source trust file contains **no trusted key** and cannot launch unsigned payloads. Assembly pins the supplied public key only in generated packages, reports its SHA-256 SPKI fingerprint, verifies the final artifact and refuses to overwrite existing output. Binary ELF64/PE/Mach-O architecture is checked against the target; ABI/OS minimum versions still require native tests.
@@ -104,7 +104,7 @@ Everything below runs on a commit that has passed `Checks`. Steps marked **owner
 3. **Sign (owner).** With the production key kept outside the repository and `gh` 2.49 or newer:
 
    ```sh
-   node scripts/sign-release.js --artifacts ci-artifacts --version 0.3.0 \
+   node scripts/sign-release.js --artifacts ci-artifacts --version 0.4.0 \
      --public-key /safe/release-public.pem --private-key /safe/release-private.pem \
      --out signed --repo akramcodez/oh-my-gigabytes
    ```
