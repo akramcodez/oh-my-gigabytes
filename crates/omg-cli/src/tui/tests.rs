@@ -120,19 +120,28 @@ fn small_terminals_drop_the_tagline_and_cut_lines_with_an_ellipsis() {
     }
 }
 
-#[test]
-fn browse_shows_sizes_escapes_names_and_progress() {
-    let hostile = Child {
-        path: b"evil\x1b[31mname\n".to_vec(),
+fn folder(path: &str, allocated: u64) -> Child {
+    Child {
+        path: path.as_bytes().to_vec(),
         kind: "directory".into(),
-        allocated: 5 << 30,
-        apparent: 5 << 30,
-        files: 1200,
-        dirs: 3,
-        protected: 1,
+        allocated,
+        apparent: allocated,
+        files: 1,
+        dirs: 0,
+        protected: 0,
         newest: 0,
         incomplete: false,
         excluded: false,
+    }
+}
+
+#[test]
+fn browse_shows_sizes_escapes_names_and_progress() {
+    let hostile = Child {
+        files: 1200,
+        dirs: 3,
+        protected: 1,
+        ..folder("evil\x1b[31mname\n", 5 << 30)
     };
     let mut state = AppState {
         tab: Tab::Browse,
@@ -169,17 +178,10 @@ fn browse_shows_sizes_escapes_names_and_progress() {
 /// one with an unreadable part must show its size as a lower bound.
 #[test]
 fn unreadable_folders_show_unknown_not_zero() {
-    let folder = |name: &str, allocated: u64, files: u64, incomplete: bool| Child {
-        path: name.as_bytes().to_vec(),
-        kind: "directory".into(),
-        allocated,
-        apparent: allocated,
+    let entry = |name, allocated, files, incomplete| Child {
         files,
-        dirs: 0,
-        protected: 0,
-        newest: 0,
         incomplete,
-        excluded: false,
+        ..folder(name, allocated)
     };
     let mut state = AppState {
         tab: Tab::Browse,
@@ -189,14 +191,14 @@ fn unreadable_folders_show_unknown_not_zero() {
         Vec::new(),
         DirView {
             children: vec![
-                folder("Library", 2 << 30, 900, true),
+                entry("Library", 2 << 30, 900, true),
                 // ext4 gives the folder itself 4 KiB; nothing inside was counted, so still unknown.
-                folder("Documents", 4096, 0, true),
-                folder("Movies", 0, 1, true),
-                folder("empty", 0, 0, false),
+                entry("Documents", 4096, 0, true),
+                entry("Movies", 0, 1, true),
+                entry("empty", 0, 0, false),
                 Child {
                     excluded: true,
-                    ..folder(".ssh", 0, 0, false)
+                    ..entry(".ssh", 0, 0, false)
                 },
             ],
             marks: vec![],
@@ -227,17 +229,9 @@ fn unreadable_folders_show_unknown_not_zero() {
 /// so rows read `work\victim.bin` and the bar read `AppData\Local` (found by the ConPTY test).
 #[test]
 fn nested_folders_show_names_and_one_crumb_per_folder() {
-    let file = |path: &str| Child {
-        path: path.as_bytes().to_vec(),
+    let file = |path| Child {
         kind: "file".into(),
-        allocated: 3 << 20,
-        apparent: 3 << 20,
-        files: 1,
-        dirs: 0,
-        protected: 0,
-        newest: 0,
-        incomplete: false,
-        excluded: false,
+        ..folder(path, 3 << 20)
     };
     let mut state = AppState {
         tab: Tab::Browse,
@@ -376,59 +370,12 @@ fn overview_explains_that_shared_extents_are_not_freed_space() {
     assert!(text.contains("Shared clone and snapshot space not counted"));
 }
 
-/// `cargo test -p omg-cli preview_screens -- --ignored --nocapture` prints sample screens.
-#[test]
-#[ignore]
-fn preview_screens() {
-    let child = |name: &str, gib: f64, files: u64, protected: u64| Child {
-        path: name.as_bytes().to_vec(),
-        kind: "directory".into(),
-        allocated: (gib * (1u64 << 30) as f64) as u64,
-        apparent: 0,
-        files,
-        dirs: 2,
-        protected,
-        newest: 0,
-        incomplete: false,
-        excluded: false,
-    };
-    let mut state = AppState {
-        now: 10_000,
-        message: "Welcome to OMG".into(),
-        ..Default::default()
-    };
-    state.dirs.insert(
-        Vec::new(),
-        DirView {
-            children: vec![
-                child(".cache", 22.4, 480_000, 0),
-                child("projects", 14.1, 90_000, 3),
-                child("Downloads", 3.4, 120, 0),
-            ],
-            marks: vec![],
-            total: None,
-        },
-    );
-    for tab in [Tab::Overview, Tab::Browse] {
-        state.tab = tab;
-        println!("{}\n", draw(&state, 100, 26));
-    }
-}
-
 #[test]
 fn paths_saved_in_omg_trash_are_red_and_underlined() {
     use ratatui::style::Modifier;
-    let child = |path: &str| Child {
-        path: path.as_bytes().to_vec(),
-        kind: "directory".into(),
-        allocated: 1 << 30,
+    let child = |path| Child {
         apparent: 0,
-        files: 1,
-        dirs: 0,
-        protected: 0,
-        newest: 0,
-        incomplete: false,
-        excluded: false,
+        ..folder(path, 1 << 30)
     };
     let mut state = AppState {
         tab: Tab::Browse,
@@ -655,6 +602,10 @@ fn test_app() -> (App, std::sync::mpsc::Receiver<Request>) {
     (app, rx)
 }
 
+fn no_scan(locked: bool) -> Response {
+    Response::Running { scan: None, locked }
+}
+
 fn running(progress: u64) -> Response {
     Response::Running {
         scan: Some(omg_core::index::RunningScan {
@@ -675,10 +626,7 @@ fn a_held_lock_without_a_scan_is_waiting_not_another_scan() {
     let (mut app, _rx) = test_app();
     app.state.watching = true;
     app.state.pending_scan = Some(false);
-    app.on_response(Response::Running {
-        scan: None,
-        locked: true,
-    });
+    app.on_response(no_scan(true));
     assert!(app.state.waiting.is_some());
     assert!(app.state.other.is_none());
     assert!(app.state.watching, "keeps polling until the lock is free");
@@ -692,14 +640,8 @@ fn a_held_lock_without_a_scan_is_waiting_not_another_scan() {
 #[test]
 fn waiting_ends_when_the_lock_is_free_and_says_so() {
     let (mut app, _rx) = test_app();
-    app.on_response(Response::Running {
-        scan: None,
-        locked: true,
-    });
-    app.on_response(Response::Running {
-        scan: None,
-        locked: false,
-    });
+    app.on_response(no_scan(true));
+    app.on_response(no_scan(false));
     assert!(app.state.waiting.is_none());
     assert!(!app.state.watching);
     assert_eq!(app.state.message, "Housekeeping finished.");
@@ -716,10 +658,7 @@ fn another_real_scan_still_shows_progress_and_ends_cleanly() {
     let text = draw(&app.state, 140, 30);
     assert!(text.contains("Another omg scan is running"), "{text}");
     assert!(text.contains("50%"), "{text}");
-    app.on_response(Response::Running {
-        scan: None,
-        locked: false,
-    });
+    app.on_response(no_scan(false));
     assert!(app.state.other.is_none());
     assert!(
         app.state.pending_scan.is_none(),
@@ -1139,21 +1078,7 @@ fn scan_keeps_one_label_for_the_whole_run() {
 #[test]
 fn browse_up_restores_cursor() {
     let view = |names: &[&str]| DirView {
-        children: names
-            .iter()
-            .map(|p| Child {
-                path: p.as_bytes().to_vec(),
-                kind: "directory".into(),
-                allocated: 1 << 20,
-                apparent: 1 << 20,
-                files: 1,
-                dirs: 0,
-                protected: 0,
-                newest: 0,
-                incomplete: false,
-                excluded: false,
-            })
-            .collect(),
+        children: names.iter().map(|p| folder(p, 1 << 20)).collect(),
         marks: vec![],
         total: None,
     };

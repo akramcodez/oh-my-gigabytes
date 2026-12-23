@@ -30,7 +30,7 @@ export type Sim = {
   screen: "shell" | "tui";
   shell: Line[];
   scanned: boolean;
-  scan: { done: number; inShell: boolean; label: string; since: number | null } | null;
+  scan: { noSuggest: boolean; done: number; inShell: boolean; label: string; since: number | null } | null;
   busy: { label: string; left: number; next: Sim } | null;
   tick: number;
   tab: number;
@@ -43,7 +43,6 @@ export type Sim = {
   auto: string[];
   selected: string[];
   dismissed: string[];
-  gone: string[];
   freed: number;
   log: Logged[];
   deleted: Logged[];
@@ -69,6 +68,13 @@ const MiB = KiB * 1024;
 const GiB = MiB * 1024;
 const TOTAL_FILES = 1_012_000;
 const ENTRIES = 1_009_437;
+export const CAPACITY = Math.round(926.3 * GiB);
+export const USED = Math.round(452.1 * GiB);
+export const GROWTH = [
+  ["~/Library/Developer/Xcode/DerivedData", "+2.31 GiB"],
+  ["~/.npm/_cacache", "+640.12 MiB"],
+  ["~/code/game/target", "+212.40 MiB"],
+];
 const RATE = 70_510;
 export const SCAN_STEP = 63_250;
 
@@ -242,7 +248,6 @@ export function initial(): Sim {
     auto: [],
     selected: [],
     dismissed: [],
-    gone: [],
     freed: 0,
     log: [],
     deleted: [],
@@ -318,22 +323,11 @@ function standingText(sim: Sim, path: string): string {
 }
 
 function autoRun(sim: Sim): [Sim, number, number] {
-  const due = dueItems(sim);
+  const due = distinctRoots(dueItems(sim));
   if (!due.length) return [sim, 0, 0];
-  const items: Logged[] = due.map((p) => ({ path: p, size: sizeOf(sim, p), source: "auto" }));
-  const total = items.reduce((n, i) => n + i.size, 0);
-  const next = clampCursor({
-    ...sim,
-    gone: [...sim.gone, ...due],
-    log: [...items, ...sim.log],
-    deleted: [...items, ...sim.deleted],
-    trash: sim.trash.filter((p) => !due.includes(p)),
-    auto: sim.auto.filter((p) => !due.includes(p)),
-    selected: sim.selected.filter((p) => !due.includes(p)),
-    freed: sim.freed + total,
-    autoDel: { ...sim.autoDel, last: `deleted ${items.length} item(s), ≈ ${bytes(total)}` },
-  });
-  return [next, items.length, total];
+  const [next, total] = recordRemoval(sim, due, "auto");
+  next.autoDel = { ...sim.autoDel, last: `deleted ${due.length} item(s), ≈ ${bytes(total)}` };
+  return [next, due.length, total];
 }
 
 const autoMessage = (n: number, total: number) => `OMG auto-deleted ${n} item(s), about ${bytes(total)}.`;
@@ -386,7 +380,7 @@ function bar(fraction: number, w: number): string {
   return out + " ".repeat(Math.max(0, w - chars(out).length));
 }
 
-const alive = (sim: Sim, path: string) => !sim.gone.some((p) => path === p || path.startsWith(p + "/"));
+const alive = (sim: Sim, path: string) => !sim.deleted.some(({ path: p }) => path === p || path.startsWith(p + "/"));
 function node(sim: Sim, path: string): Node | undefined {
   const n = TREE[path];
   if (!n || !alive(sim, path)) return undefined;
@@ -401,7 +395,7 @@ const children = (sim: Sim, dir: string) =>
 const findings = (sim: Sim) => FINDINGS.filter((f) => alive(sim, f.path));
 const shownFindings = (sim: Sim) => findings(sim).filter((f) => sim.tier === 0 || f.tier === TIERS[sim.tier]);
 const sizeOf = (sim: Sim, path: string) => node(sim, path)?.size ?? 0;
-const guardOf = (path: string) => TREE[path]?.guard;
+const guardOf = (path: string) => path === "~" ? "the scan root" : TREE[path]?.guard;
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 function suggest(sim: Sim): [Sim, number] {
@@ -413,7 +407,8 @@ function suggest(sim: Sim): [Sim, number] {
 }
 
 function finishScan(sim: Sim): Sim {
-  const [next, added] = suggest({ ...sim, scan: null, scanned: true });
+  const scanned = { ...sim, scan: null, scanned: true };
+  const [next, added] = sim.scan?.noSuggest ? [scanned, 0] as const : suggest(scanned);
   if (sim.scan?.inShell) {
     return {
       ...next,
@@ -473,18 +468,23 @@ function later(sim: Sim, label: string, next: Sim, ticks = 6): Sim {
   return { ...sim, menu: null, message: "", busy: { label, left: ticks, next: { ...next, busy: null } } };
 }
 
-function startScan(sim: Sim, inShell: boolean): Sim {
+function startScan(sim: Sim, inShell: boolean, noSuggest = false): Sim {
   if (sim.scan) return { ...sim, message: "A scan is already running." };
   const label = SCAN_LABELS[Math.floor(Math.random() * SCAN_LABELS.length)];
-  return { ...sim, scan: { done: 0, inShell, label, since: null }, message: "", menu: null, help: false };
+  return { ...sim, scan: { noSuggest, done: 0, inShell, label, since: null }, message: "", menu: null, help: false };
 }
 
 function planDelete(sim: Sim, paths: string[]): Sim {
   return paths.length ? later(sim, "Checking", planNow(sim, paths)) : sim;
 }
 
+export function distinctRoots(paths: string[]) {
+  const unique = [...new Set(paths)];
+  return unique.filter((path) => !unique.some((root) => path.startsWith(root + "/")));
+}
+
 function planNow(sim: Sim, paths: string[]): Sim {
-  const ok = paths.filter((p) => !guardOf(p));
+  const ok = distinctRoots(paths.filter((p) => !guardOf(p)));
   const denied = paths.filter((p) => guardOf(p));
   const total = ok.reduce((n, p) => n + sizeOf(sim, p), 0);
   const body: [string, string?][] = [];
@@ -501,21 +501,24 @@ function planNow(sim: Sim, paths: string[]): Sim {
   return { ...sim, menu: { title: "Are you sure?", tone: "danger", body, choices, cursor: 0, paths: ok } };
 }
 
+function recordRemoval(sim: Sim, paths: string[], source?: "auto"): [Sim, number] {
+  const items = paths.map(path => ({ path, size: sizeOf(sim, path), source }));
+  const total = items.reduce((n, item) => n + item.size, 0);
+  const next = { ...sim, deleted: [...items, ...sim.deleted], log: [...items, ...sim.log], freed: sim.freed + total };
+  const remains = (path: string) => alive(next, path);
+  next.trash = sim.trash.filter(remains);
+  next.auto = sim.auto.filter(remains);
+  next.held = sim.held.filter(remains);
+  next.selected = sim.selected.filter(remains);
+  return [clampCursor(next), total];
+}
+
 function remove(sim: Sim, paths: string[]): Sim {
-  const items = paths.map((p) => ({ path: p, size: sizeOf(sim, p) }));
-  const total = items.reduce((n, i) => n + i.size, 0);
-  return clampCursor({
-    ...sim,
-    menu: null,
-    details: false,
-    gone: [...sim.gone, ...paths],
-    log: [...items, ...sim.log],
-    deleted: [...items, ...sim.deleted],
-    trash: sim.trash.filter((p) => !paths.includes(p)),
-    selected: [],
-    freed: sim.freed + total,
-    message: `Deleted ${items.length} item(s), ≈ ${bytes(total)}`,
-  });
+  const [next, total] = recordRemoval(sim, paths);
+  return {
+    ...next, menu: null, details: false, selected: [],
+    message: `Deleted ${paths.length} item(s), ≈ ${bytes(total)}`,
+  };
 }
 
 function ask(sim: Sim, title: string, body: string, yes: string, act: string): Sim {
@@ -581,6 +584,7 @@ function listLength(sim: Sim, tab = sim.tab): number {
 }
 
 function clampCursor(sim: Sim): Sim {
+  if (!node(sim, sim.dir)) sim = { ...sim, dir: "~" };
   return { ...sim, cursor: sim.cursor.map((c, tab) => Math.max(0, Math.min(c, listLength(sim, tab) - 1))) };
 }
 
@@ -749,6 +753,9 @@ function optionsMenu(sim: Sim): Sim {
   return { ...sim, menu: { title: "Options", tone: "brand", body: [], choices, cursor: 0 } };
 }
 
+const openMessage = "The real app opens this folder in your file manager. The demo has no files to show.";
+const previewMessage = (sim: Sim, path: string) => `Dry-run preview: ${path} · ${bytes(sizeOf(sim, path))} · nothing will change`;
+
 function choose(sim: Sim, c: Choice): Sim {
   const menu = sim.menu!;
   const closed = { ...sim, menu: null };
@@ -805,9 +812,9 @@ function choose(sim: Sim, c: Choice): Sim {
     case "unmark":
       return clampCursor(toggleTrash(closed, path));
     case "preview":
-      return path ? later(closed, "Preparing preview", { ...closed, message: `Dry-run preview: ${path} · ${bytes(sizeOf(sim, path))} · nothing will change` }) : closed;
+      return path ? later(closed, "Preparing preview", { ...closed, message: previewMessage(sim, path) }) : closed;
     case "open":
-      return { ...closed, message: "The real app opens this folder in your file manager. The demo has no files to show." };
+      return { ...closed, message: openMessage };
     case "docker":
       return later(closed, "Asking Docker", dockerPlan(closed));
     case "scan":
@@ -852,10 +859,10 @@ export function key(sim: Sim, k: string): Sim {
   if (sim.help) return { ...sim, help: false };
   if (sim.scan && k === "Escape") return { ...sim, scan: null, message: "Stopping the scan… the previous index stays valid." };
   if (/^[1-5]$/.test(k)) return { ...sim, tab: Number(k) - 1, details: false };
-  if (k === "Tab") return { ...sim, tab: (sim.tab + 1) % 5, details: false };
+  if (k === "Tab" || k === "BackTab") return { ...sim, tab: (sim.tab + (k === "Tab" ? 1 : 4)) % 5, details: false };
   if (k === "q") return quit(sim);
   if (k === "?") return { ...sim, help: true };
-  if (k === "m") return optionsMenu(sim);
+  if (k === "m" || k === ":" || k === "/") return optionsMenu(sim);
   if (k === "r" || k === "R") return startScan(sim, false);
   if (!sim.scanned) return sim;
 
@@ -872,12 +879,12 @@ export function key(sim: Sim, k: string): Sim {
 
   const path = current(sim);
   if (sim.tab === 1) {
-    if ((k === "Enter" || k === "ArrowRight") && path && children(sim, path).length) {
+    if ((k === "Enter" || k === "ArrowRight") && path && node(sim, path)?.dir) {
       const cursor = [...sim.cursor];
       cursor[1] = 0;
       return { ...sim, dir: path, cursor };
     }
-    if ((k === "Backspace" || k === "ArrowLeft") && sim.dir !== "~") {
+    if ((k === "Backspace" || k === "ArrowLeft" || k === "Escape") && sim.dir !== "~") {
       const up = sim.dir.slice(0, sim.dir.lastIndexOf("/"));
       const cursor = [...sim.cursor];
       cursor[1] = Math.max(0, children(sim, up).findIndex((c) => c.path === sim.dir));
@@ -888,7 +895,8 @@ export function key(sim: Sim, k: string): Sim {
     if (k === "t") return clampCursor({ ...sim, tier: (sim.tier + 1) % TIERS.length, details: false });
     if ((k === "Enter" || k === "ArrowRight") && path) return { ...sim, details: !sim.details };
     if ((k === "Escape" || k === "Backspace" || k === "ArrowLeft") && sim.details) return { ...sim, details: false };
-    if (k === "p" && path) return { ...sim, message: `Dry-run preview: ${path} · ${bytes(sizeOf(sim, path))} · nothing will change` };
+    if (k === "o" && path) return { ...sim, message: openMessage };
+    if (k === "p" && path) return { ...sim, message: previewMessage(sim, path) };
   }
   if (k === " " && (sim.tab === 1 || sim.tab === 2)) return toggleTrash(sim, path);
   if (sim.tab === 3) {
@@ -950,16 +958,21 @@ export function run(sim: Sim, input: string): Sim {
     const open: Sim = { ...sim, shell: [...sim.shell, echo], screen: "tui" };
     return { ...open, busy: { label: "Loading", left: 5, next: open } };
   }
+  if (cmd === "omg web" || cmd === "omg web --no-open")
+    return out([dim("Web playground with sample data. Open it from the Web button above.")]);
   if (cmd === "help" || cmd === "omg help" || cmd === "omg --help")
     return out([
       dim("A pretend terminal with sample data. Try:"),
       [s("  omg", "brand"), s("               the interface (r scan, 1-5 views, q quit)", "dim")],
+      [s("  omg web", "brand"), s("           open the Web playground in a new tab", "dim")],
       [s("  omg scan", "brand"), s("          index the sample home folder", "dim")],
       [s("  omg status", "brand"), s("        totals and freed so far", "dim")],
       [s("  omg findings", "brand"), s("      what can be cleaned and why", "dim")],
       [s("  omg grew", "brand"), s("          what grew since the scan before", "dim")],
       [s("  omg unexplained", "brand"), s("   the biggest folders no finding explains", "dim")],
       [s("  omg tree ~/code", "brand"), s("    folder totals, biggest first", "dim")],
+      [s("  omg scan --no-suggest", "brand"), s("  scan without adding suggestions", "dim")],
+      [s("  omg trash --refresh", "brand"), s("    refresh suggestions", "dim")],
       [s("  omg trash", "brand"), s("         what waits in OMG Trash", "dim")],
       [s("  omg clean --category package_caches", "brand")],
       [s("  omg auto-delete on", "brand"), s("  delete what waited in OMG Trash (asks first)", "dim")],
@@ -980,7 +993,7 @@ export function run(sim: Sim, input: string): Sim {
   }
   if (cmd === "omg --version" || cmd === "omg -V") return out([[s(`omg ${VERSION}`)]]);
   if (cmd === "ls" || cmd === "ls ~") return out([[s(children(sim, "~").map((c) => nameOf(c.path)).join("  "))]]);
-  if (cmd.startsWith("omg scan")) return startScan(out([]), true);
+  if (/^omg scan( |$)/.test(cmd)) return startScan(out([]), true, cmd.split(" ").includes("--no-suggest"));
   const needScan = () => out([[s("omg: nothing is indexed yet; run ", "warn"), s("omg scan", "brand"), s(" first", "warn")]]);
   if (cmd === "omg status") {
     if (!sim.scanned) return needScan();
@@ -995,11 +1008,12 @@ export function run(sim: Sim, input: string): Sim {
       ]),
     );
   }
-  if (cmd === "omg findings") {
+  const report = cmd.match(/^omg findings(?: --offset (\d+))?$/);
+  if (report) {
     if (!sim.scanned) return needScan();
     return out([
       dim("tier        estimate   category          path"),
-      ...findings(sim).map((f) => [
+      ...findings(sim).slice(Number(report[1] ?? 0)).map((f) => [
         s(pad(f.tier, 10), tierTone(f.tier)),
         s(lpad(bytes(f.size), 10)),
         s("  " + pad(f.category, 18), "dim"),
@@ -1008,16 +1022,17 @@ export function run(sim: Sim, input: string): Sim {
       dim("(the real command prints JSON; shortened here)"),
     ]);
   }
-  if (cmd === "omg grew") {
+  const growth = cmd.match(/^omg grew(?: --limit (\d+))?$/);
+  if (growth) {
     if (!sim.scanned) return needScan();
     return out([
       dim("since the scan before:"),
-      [s("  +2.31 GiB    ", "warn"), s("~/Library/Developer/Xcode/DerivedData")],
-      [s("  +640.12 MiB  ", "warn"), s("~/.npm/_cacache")],
-      [s("  +212.40 MiB  ", "warn"), s("~/code/game/target")],
+      ...GROWTH.filter(([path]) => alive(sim, path)).slice(0, Number(growth[1] ?? 20))
+        .map(([path, change]) => [s("  " + pad(change, 13), "warn"), s(path)]),
     ]);
   }
-  if (cmd === "omg unexplained") {
+  const unexplained = cmd.match(/^omg unexplained(?: --limit (\d+))?$/);
+  if (unexplained) {
     if (!sim.scanned) return needScan();
     const rows = UNEXPLAINED.filter((p) => alive(sim, p))
       .map((p) => {
@@ -1026,7 +1041,7 @@ export function run(sim: Sim, input: string): Sim {
         return { p, size, left: Math.max(0, size - covered) };
       })
       .filter((r) => r.left >= 256 * MiB)
-      .sort((a, b) => b.left - a.left);
+      .sort((a, b) => b.left - a.left).slice(0, Number(unexplained[1] ?? 20));
     return out([
       dim("allocated   unexplained   path"),
       ...rows.map((r) => [s(lpad(bytes(r.size), 10)), s(lpad(bytes(r.left), 14), "warn"), s("   " + r.p)]),
@@ -1057,7 +1072,7 @@ export function run(sim: Sim, input: string): Sim {
       (f) => f.category === category && f.tier === "review" && !guardOf(f.path) && (!older || age(f) >= Number(older)),
     );
     if (!picked.length) return out([dim(older ? `nothing in ${category} older than ${older} days` : `nothing in ${category}`)]);
-    const fp = (category.length * 2654435761 + picked.length * 97 + sim.gone.length).toString(16).slice(-6).padStart(6, "0");
+    const fp = (category.length * 2654435761 + picked.length * 97 + sim.deleted.length).toString(16).slice(-6).padStart(6, "0");
     const total = picked.reduce((n, f) => n + sizeOf(sim, f.path), 0);
     if (confirm) {
       if (confirm !== fp) return out([[s("omg: the selection changed since it was listed; nothing was deleted", "danger")]]);
@@ -1222,10 +1237,10 @@ export function run(sim: Sim, input: string): Sim {
       ],
     ]);
   }
-  const trash = cmd.match(/^omg trash(?: (--add|--remove) (\S+))?$/);
+  const trash = cmd.match(/^omg trash(?: --refresh| (--add|--remove) (.+))?$/);
   if (trash) {
     if (!sim.scanned) return needScan();
-    let next = sim;
+    let next = cmd === "omg trash --refresh" ? suggest(sim)[0] : sim;
     const [, flag, raw] = trash;
     if (flag) {
       const p = raw.replace(/\/$/, "");
@@ -1252,13 +1267,14 @@ export function run(sim: Sim, input: string): Sim {
       : [[s("[]")]];
     return { ...next, message: sim.message, shell: [...sim.shell, echo, ...lines] };
   }
-  const tree = cmd.match(/^omg tree(?: (\S+))?$/);
+  const tree = cmd.match(/^omg tree(?: ([^- ]\S*))?(?: --limit (\d+))?(?: --offset (\d+))?$/);
   if (tree) {
     if (!sim.scanned) return needScan();
     const dir = (tree[1] ?? "~").replace(/\/$/, "") || "~";
     if (!TREE[dir] || !alive(sim, dir)) return out([[s(`omg: ${dir}: not in the index`, "danger")]]);
-    const rows = children(sim, dir);
-    if (!rows.length) return out([dim(`${dir} has no folders or files in the index`)]);
+    const offset = Number(tree[3] ?? 0);
+    const rows = children(sim, dir).slice(offset, offset + Number(tree[2] ?? 25));
+    if (!rows.length) return out([dim("No entries in this page.")]);
     return out([
       dim("allocated      files   name"),
       ...rows.map((c) => [s(lpad(bytes(c.size), 10)), s(lpad(shortCount(c.files), 10), "dim"), s("   " + nameOf(c.path) + (c.dir ? "/" : ""))]),
@@ -1271,7 +1287,7 @@ export function run(sim: Sim, input: string): Sim {
       dim("day          indexed      volume used"),
       [s("30 days ago  "), s(lpad(bytes(g(205.64)), 10)), s(lpad(bytes(g(447.9)), 14), "dim")],
       [s("14 days ago  "), s(lpad(bytes(g(209.02)), 10)), s(lpad(bytes(g(450.2)), 14), "dim")],
-      [s("today        "), s(lpad(bytes(sizeOf(sim, "~")), 10)), s(lpad(bytes(452.1 * GiB - sim.freed), 14), "dim")],
+      [s("today        "), s(lpad(bytes(sizeOf(sim, "~")), 10)), s(lpad(bytes(USED - sim.freed), 14), "dim")],
       shortened,
     ]);
   }
@@ -1401,8 +1417,8 @@ function header(sim: Sim, cols: number): Line[] {
       s(`  ·  scanned just now  ·  ${shortCount(ENTRIES)} files  ·  ${bytes(sizeOf(sim, "~"))} indexed`, "dim"),
       ...(sim.scan ? [s(" · a scan is running", "brand")] : []),
     ]);
-    const cap = 926.3 * GiB;
-    const used = 452.1 * GiB - sim.freed;
+    const cap = CAPACITY;
+    const used = USED - sim.freed;
     const gauge = Math.min(36, Math.max(10, inner - 70));
     const filled = bar(used / cap, gauge).trimEnd();
     lines.push([
@@ -1491,6 +1507,7 @@ function browse(sim: Sim, w: number, h: number): Line[] {
   const here = node(sim, sim.dir)!;
   crumbs.push(s(`   ${bytes(here.size)} · ${shortCount(here.files)} files`, "bold"));
   const items = children(sim, sim.dir);
+  if (!items.length) return [crumbs, [], [s("  Empty folder", "dim")]];
   const out: Line[] = [crumbs, []];
   const max = Math.max(1, ...items.map((c) => c.size));
   const bw = Math.min(24, Math.max(6, w - 46));
@@ -1777,3 +1794,8 @@ export function render(sim: Sim, cols = 84, rows = 30): Line[] {
   if (sim.menu) screen = overlay(screen, sim.menu, cols);
   return screen;
 }
+
+export {
+  TREE, ENTRIES, DOCKER_KEPT, children, findings, node, nameOf, sizeOf, suggest,
+  toggleTrash, toggleHold, nextLine, standingText, periodName, remove, dockerRemove,
+};

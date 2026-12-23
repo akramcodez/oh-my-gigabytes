@@ -2,6 +2,33 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Dropdowns and interface cleanup (2026-12-23)
+
+On macOS 27.2.1 arm64 with Node 22.23.4, repeated the commands below with `TMPDIR=$(cd "$TMPDIR" && pwd -P) cargo test -q -p omg-cli --bin omg --locked` for all 54 binary tests and ran `cargo clippy -p omg-cli --all-targets --locked -- -D warnings`. All passed, including both playground tests and the 38-page production build. With npm lifecycle hooks disabled, the first CSS comparison exposed a stale demo. Running the generator directly in the dev and build commands fixed the build comparison.
+
+In the built-in browser at 350 CSS pixels, checked both themes, category clicks, tier selection with ArrowDown and Enter, and Escape in the Browse layout picker. Old tool versions with Review showed two items totalling 237.90 MiB. Other browser engines and native platform jobs were not tested in this pass.
+
+In an isolated worktree based on `de41ba0` with a canonical `TMPDIR`, repeated the checks below with `cargo test -q -p omg-cli --bin omg --locked` and `cargo test -q -p omg-cli --bin omg --locked --no-default-features` in place of the Web filter. The default and analysis-only runs passed 54 and 51 tests respectively. Both playground tests passed, the site generated 38 pages and the generated CSS matched the embedded stylesheet.
+
+## Website playground and shared folder rows (2026-12-23)
+
+On macOS 27.2.1 arm64 with Node 22.23.4, the following checks passed. The 10 Web tests include a comparison of the top rows and root folder response on a sample scan. Both playground tests passed and the production website build generated 38 pages.
+
+```sh
+cargo fmt --all -- --check
+TMPDIR=$(cd "$TMPDIR" && pwd -P) cargo test -p omg-cli --bin omg --locked web::
+cargo build -p omg-cli --locked
+node --check crates/omg-cli/src/web/assets/app.js
+cd website
+node --test scripts/playground.test.mjs
+npm run lint
+npm run typecheck
+npm run build
+cmp public/playground/app.css ../crates/omg-cli/src/web/assets/app.css
+```
+
+With `npm run dev -- --hostname 127.0.0.1 --port 4328`, the built-in browser opened the playground from the homepage. Checked the sample scan, five views, three Browse layouts, selection and confirmation for a 4.31 GiB sample folder, and refresh resetting its log. Checked the compact footer at 320 CSS pixels with the six-month warning enabled. Checked Overview rows at 381 and 1320 CSS pixels, including pointer hover, keyboard focus and opening a folder on the narrow screen. After unifying Overview hover and focus, reran the Web and playground tests (10 and 2 passed), the CLI build, the CSS comparison, `node --check crates/omg-cli/src/web/assets/app.js` and `cd website && npm run predev`. Verified one highlighted row across Largest items, Findings by category and Freed by OMG. At 419 CSS pixels the category highlight matched the folder tint and 8 px radius. Opening logs and temp showed one 212.40 MiB finding. The website simulates a subset of commands and uses in-memory data. These checks do not exercise native cleanup, operating system jobs or a deployed site.
+
 ## Web and terminal review checks (2026-12-22)
 
 Ran on macOS 27.2.1 arm64, APFS, Rust 1.95.0 and Node 22.23.4 from a clean worktree based on `0a37aec`, with the project build directory reused. The private sample home, state directories and test logs were under `$q`. The system temp path was resolved before running tests.
