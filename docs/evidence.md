@@ -2,6 +2,10 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Web mode default theme (2026-12-23)
+
+On macOS 27.2.1 with Node 22.23.4, ran `node --check crates/omg-cli/src/web/assets/app.js`. A one-off Node VM check of `theme()` and `applyTheme()` passed eight combinations of light and dark system preferences with no saved choice, Light, Dark or Auto. It checked the theme attribute, icon URL and toggle title. In `website`, ran `node scripts/web-playground.mjs` and `node --test scripts/playground.test.mjs` (2 passed). Browser rendering was not tested for this change.
+
 ## 0.4.0 candidate (2026-12-23)
 
 On Apple silicon with macOS 27.2.1, APFS, Rust 1.95.0 and Node 22.23.4, the local candidate reported `omg 0.4.0`. The [cleanup and interface fixes](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51250880202) passed nine platform jobs and the supply-chain check before the version change.
