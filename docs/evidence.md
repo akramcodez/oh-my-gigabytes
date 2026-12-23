@@ -2,6 +2,10 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Web folder navigation (unreleased)
+
+On macOS, `cargo build --offline --locked -p omg-cli` and `cargo test --offline -p omg-cli --locked` passed (69 tests). In `omg web --no-open`, the built-in browser showed the primary hover colour, single-click navigation at the row centre and chevron, Shift-click inspection and parent navigation. A local timing probe (`python3 ../dirbench.py "$CARGO_TARGET_DIR/debug/omg"`, session-only script) made four sequential GETs to `/api/dir` for each of five directories in a 651,006-entry index. Median response time including JSON decoding went from 45 to 8.5 ms. This excludes browser rendering. Windows and Linux remain unverified for this change.
+
 ## Trash suggestions and bulk review (unreleased)
 
 On macOS 27.2.1 arm64, APFS, Rust 1.95.0 with a canonical private TMPDIR, `cargo test -p omg-core --locked --test cleanup --test suggestions --test windows --test scanner --test rollup` passed 99 tests (zero Windows tests ran). `cargo test -p omg-cli --locked` passed 69 tests. A mixed plan deleted two disposable old session transcripts and a dependency tree while preserving a recent transcript, memory, project manifest and source. The same three targets passed individual review. A home rescan reported one saved test cache, matching both interfaces despite dismissed suggestions. Coverage includes manual application data saves, separate protected-folder review and a refused parent selected before or after an eligible child. `cargo fmt --all -- --check` and `cargo clippy --locked -p omg-core -p omg-cli --all-targets -- -D warnings` passed, including Clippy with `--no-default-features`.

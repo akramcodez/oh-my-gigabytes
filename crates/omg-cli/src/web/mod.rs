@@ -8,13 +8,13 @@ mod http;
 
 use anyhow::{Context, Result};
 use omg_core::Index;
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use std::{
     net::{Ipv4Addr, TcpListener},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
-    time::Duration,
 };
 
 const MAX_CONNECTIONS: usize = 32;
@@ -37,6 +37,10 @@ pub fn run(index: Index, port: u16, open: bool) -> Result<()> {
     ctrlc::set_handler(move || signal.store(true, Ordering::Relaxed))?;
     listener.set_nonblocking(true)?;
     let active = Arc::new(AtomicUsize::new(0));
+    let timeout = Timespec {
+        tv_sec: 0,
+        tv_nsec: 100_000_000,
+    };
     while !stop.load(Ordering::Relaxed) && !server.stopped() {
         match listener.accept() {
             Ok((stream, peer)) => {
@@ -51,7 +55,11 @@ pub fn run(index: Index, port: u16, open: bool) -> Result<()> {
                 });
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(40));
+                let mut fds = [PollFd::new(&listener, PollFlags::IN)];
+                match poll(&mut fds, Some(&timeout)) {
+                    Ok(_) | Err(rustix::io::Errno::INTR) => {}
+                    Err(error) => return Err(error.into()),
+                }
             }
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(error) => return Err(error.into()),

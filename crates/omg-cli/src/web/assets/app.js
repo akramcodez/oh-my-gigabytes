@@ -477,6 +477,7 @@ function partsFor(items) {
     else {
       const other = parts[8];
       other.bytes += item.bytes;
+      other.grouped = true;
       other.name = "Other items";
       other.size = bytesText(other.bytes);
     }
@@ -503,7 +504,10 @@ function graphic(items, map) {
   for (const [i, part] of parts.entries()) {
     const text = `${part.name} · ${part.size}`;
     part.node = h("button", { type: "button", class: "part", "aria-label": text, title: text, "data-index": part.i,
-      onclick: () => selectItem(part.i, true) },
+      onclick: (event) => {
+        if (part.grouped) selectItem(part.i, true);
+        else activateItem(part.i, event);
+      } },
       map ? [h("strong", { class: "cut" }, part.name), h("small", {}, part.size)] : null);
     part.node.style.flexGrow = part.bytes;
     part.node.style.setProperty("--shade", `${90 - i * 8}%`);
@@ -580,14 +584,20 @@ function explorer(items, dir) {
   const header = h("div", { class: "labels" }, h("span", {}, count), h("span", {}, "Size ↓"));
   const entries = items.map((item, i) => itemRow(item, max, !dir, {
     "aria-pressed": "false",
-    onfocus: () => selectItem(i, false), onclick: () => selectItem(i, false),
-    ondblclick: () => { if (openable(item)) go(item.p); },
+    onfocus: () => selectItem(i, false),
+    onclick: (event) => activateItem(i, event),
   }));
   box.append(header, h("ul", {}, entries));
   const work = h("div", { class: columns ? "work columns" : "work" },
     h("div", { class: "items" }, state.layout === "map" ? range : null, box), columns, side);
   activeList = { dir, key, items, box, entries, side, columns, range, layout: state.layout, index: Math.max(0, saved) };
   return [state.layout === "ruler" ? range : null, work];
+}
+
+function activateItem(i, event) {
+  const item = activeList.items[i];
+  selectItem(i, false);
+  if (openable(item) && !event.shiftKey) go(item.p);
 }
 
 function revealSelection() {
@@ -650,6 +660,7 @@ function previewColumn(item, column) {
       }
       pending.replaceWith(...dir.children.map((child) =>
         h("button", { type: "button", class: "child", title: child.path, onclick: () => {
+          if (openable(child)) return go(child.p);
           state.positions.set(`browse/${item.p}`, { p: child.p, scroll: 0 });
           go(item.p);
         } }, icon(child.dir ? "folder" : "file"), h("span", { class: "cut" }, child.name), h("small", {}, child.size))));
@@ -1176,7 +1187,7 @@ function help() {
   dialog((done) => [
     h("h3", {}, "Keyboard shortcuts"),
     list([
-      ["Switch views", "1 to 5"], ["Move through items", "↑ ↓ or j k"], ["Open folder", "Enter or →"],
+      ["Switch views", "1 to 5"], ["Move through items", "↑ ↓ or j k"], ["Open folder", "Click, Enter or →"], ["Inspect item", "Shift + click"],
       ["Parent folder", "← or Backspace"], ["Toggle OMG Trash or select a saved item", "Space"],
       ...(canDelete() ? [["Review selected items", "d"], ["Review all of OMG Trash", "D"]] : []),
       ["Scan again", "r"], ["Options", "m"], ["Close dialog", "Esc"],
