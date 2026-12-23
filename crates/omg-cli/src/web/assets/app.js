@@ -349,23 +349,36 @@ function overview() {
   const groups = new Map();
   for (const f of s.findings) {
     if (locked(f)) continue;
-    const group = groups.get(f.category) || { bytes: 0, count: 0 };
-    group.bytes += f.bytes;
-    group.count++;
-    groups.set(f.category, group);
+    groups.set(f.category, (groups.get(f.category) || 0) + f.bytes);
   }
-  const grouped = [...groups.entries()].sort((a, b) => b[1].bytes - a[1].bytes);
+  const grouped = [...groups].sort((a, b) => b[1] - a[1]);
   const allFindings = link("All findings", "#findings");
   allFindings.addEventListener("click", () => { state.filter = state.tier = "all"; });
   const panel = (title, action, contents, blank) => h("section", { class: "panel" },
     h("div", { class: "panel-title" }, h("h2", {}, title), action), contents.length ? contents : h("p", {}, blank));
+  let activeRow;
+  const activate = (row) => {
+    if (activeRow === row) return;
+    activeRow?.classList.remove("selected");
+    row.classList.add("selected");
+    activeRow = row;
+  };
+  const interactive = (row) => {
+    row.addEventListener("focusin", () => activate(row));
+    row.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "mouse") activate(row);
+    });
+    if (!activeRow) activate(row);
+    return row;
+  };
   const line = (name, amount, pct, open, note) => {
     const fill = h("i");
     if (pct != null) grow(fill, pct);
-    return h(open ? "button" : "div", { class: "summary-row", onclick: open },
+    const row = h(open ? "button" : "div", { class: "summary-row", onclick: open },
       h("span", { class: "cut", title: name }, name),
       pct != null ? h("span", { class: "track" }, fill) : h("small", {}, note),
       h("b", {}, amount));
+    return open ? interactive(row) : row;
   };
   return [
     heading("Overview", [s.root, s.indexed + " scanned", s.trend && `${s.trend} in 30 days`].filter(Boolean).join(" · "),
@@ -376,10 +389,10 @@ function overview() {
         "aria-valuemin": 0, "aria-valuemax": v.capacity, "aria-valuenow": v.used, "aria-valuetext": v.label }, used), v.capacity) : null),
     h("div", { class: "overview-grid" },
       panel("Largest items", link("Browse", "#browse"),
-        s.top.map((c) => line(c.name, c.size, measured(c) ? 100 * c.bytes / Math.max(1, s.top[0].bytes) : null, openable(c) ? () => go(c.p) : null)),
+        s.top.length ? [largestItems(s.top, interactive)] : [],
         s.rollups ? "No items found." : "Scan again to calculate folder sizes."),
       panel("Findings by category", allFindings,
-        grouped.map(([category, group]) => line(label(category), bytesText(group.bytes), 100 * group.bytes / Math.max(1, grouped[0][1].bytes),
+        grouped.map(([category, bytes]) => line(label(category), bytesText(bytes), 100 * bytes / Math.max(1, grouped[0][1]),
           () => { state.filter = category; state.tier = "all"; location.hash = "findings"; })),
         "No unprotected findings."),
       panel("Growth since last scan", null, s.grew.map((g) => line(g.path, g.change, null, null, g.size)),
@@ -518,6 +531,39 @@ function fold(previous) {
   animate(target, [{ transform, opacity: .5 }, { transform: "none", opacity: 1 }], 220);
 }
 
+function itemRow(item, max, showPath, attrs) {
+  const fill = h("i");
+  grow(fill, measured(item) ? 100 * item.bytes / max : 0);
+  const badge = item.excluded ? "" : locked(item) ? "Protected" : item.mark === "warn" ? "Review" :
+    state.marked.has(item.p) ? "In OMG Trash" : item.mark === "regenerable" ? "Rebuilds" : "";
+  const choose = h("button", { type: "button", class: "choose", title: item.path, ...attrs },
+    icon(item.dir ? "folder" : "file"),
+    h("span", { class: "identity" }, h("span", { class: "item-name" },
+      h("strong", { class: "cut" }, item.name), locked(item) ? icon("lock") : null,
+      badge ? h("small", { class: item.mark === "warn" ? "warn" : "" }, badge) : null),
+    showPath ? h("small", { class: "cut" }, item.path) : null),
+    h("span", { class: "track", "aria-hidden": "true" }, fill), h("b", { class: "size" }, item.size),
+    openable(item) ? h("span", { class: "icon" }, icon("right")) : null);
+  return h("li", { class: "entry" }, choose);
+}
+
+function largestItems(items, interactive) {
+  const max = Math.max(1, ...items.filter(measured).map((item) => item.bytes));
+  const list = h("ul", { class: "largest" });
+  for (const item of items) {
+    const row = itemRow(item, max, false, {
+      "data-focus": "top-" + item.p,
+      onclick: () => {
+        if (openable(item)) return go(item.p);
+        state.positions.set("browse/", { p: item.p, scroll: 0 });
+        go("");
+      },
+    });
+    list.append(interactive(row));
+  }
+  return list;
+}
+
 function explorer(items, dir) {
   const key = dir ? `browse/${dir.p}` : `findings/${state.filter}/${state.tier}`;
   const previous = state.positions.get(key);
@@ -529,23 +575,11 @@ function explorer(items, dir) {
   const range = dir && !columns ? graphic(items, state.layout === "map") : null;
   const count = dir ? `${items.length === 500 ? "First " : ""}${plural(items.length, "item")}${dir.total ? " · " + plural(dir.total.files, "file") : ""}` : "Finding";
   const header = h("div", { class: "labels" }, h("span", {}, count), h("span", {}, "Size ↓"));
-  const entries = items.map((item, i) => {
-    const fill = h("i");
-    grow(fill, measured(item) ? 100 * item.bytes / max : 0);
-    const badge = item.excluded ? "" : locked(item) ? "Protected" : item.mark === "warn" ? "Review" :
-      state.marked.has(item.p) ? "In OMG Trash" : item.mark === "regenerable" ? "Rebuilds" : "";
-    const choose = h("button", { type: "button", class: "choose", title: item.path, "aria-pressed": "false",
-      onfocus: () => selectItem(i, false), onclick: () => selectItem(i, false),
-      ondblclick: () => { if (openable(item)) go(item.p); } },
-      icon(item.dir ? "folder" : "file"),
-      h("span", { class: "identity" }, h("span", { class: "item-name" },
-        h("strong", { class: "cut" }, item.name), locked(item) ? icon("lock") : null,
-        badge ? h("small", { class: item.mark === "warn" ? "warn" : "" }, badge) : null),
-      dir ? null : h("small", { class: "cut" }, item.path)),
-      h("span", { class: "track", "aria-hidden": "true" }, fill), h("b", { class: "size" }, item.size),
-      openable(item) ? h("span", { class: "icon" }, icon("right")) : null);
-    return h("li", { class: "entry" }, choose);
-  });
+  const entries = items.map((item, i) => itemRow(item, max, !dir, {
+    "aria-pressed": "false",
+    onfocus: () => selectItem(i, false), onclick: () => selectItem(i, false),
+    ondblclick: () => { if (openable(item)) go(item.p); },
+  }));
   box.append(header, h("ul", {}, entries));
   const work = h("div", { class: columns ? "work columns" : "work" },
     h("div", { class: "items" }, state.layout === "map" ? range : null, box), columns, side);
@@ -847,7 +881,7 @@ function applyTheme() {
   $("theme").title = dark ? "Use light theme" : "Use dark theme";
   if (value === "auto") document.documentElement.removeAttribute("data-theme");
   else document.documentElement.dataset.theme = value;
-  document.querySelector('link[rel="icon"]').href = value === "auto" ? "/icon.svg" : `/icon-${value}.svg`;
+  document.querySelector('link[rel="icon"]').href = value === "auto" ? "./icon.svg" : `./icon-${value}.svg`;
 }
 
 const THEMES = ["auto", "light", "dark"];
@@ -1134,7 +1168,7 @@ function help() {
 
 function keys(event) {
   if (!state.token || !state.summary || $("dialog").open || event.metaKey || event.ctrlKey || event.altKey ||
-      event.target.matches("select,textarea,input:not([type=checkbox])")) return;
+      event.target.closest("select,textarea,input:not([type=checkbox])")) return;
   const key = event.key;
   const trashView = state.view === "trash";
   const here = event.target.closest(".choose,.record");

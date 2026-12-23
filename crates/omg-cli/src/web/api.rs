@@ -458,6 +458,7 @@ impl Server {
         let index = lock(&self.index);
         let s = worker::summary(&index)?;
         let layout = index.web_layout()?;
+        let marks = worker::row_marks(&index, &self.home, &s.top);
         drop(index);
         let root = s.root.clone();
         let root = root.as_deref();
@@ -511,7 +512,7 @@ impl Server {
             "auto_trash": s.auto_trash,
             "web_layout": layout,
             "delete_available": crate::tui::delete_available(),
-            "top": s.top.iter().map(|c| child_json(c, None)).collect::<Vec<_>>(),
+            "top": s.top.iter().zip(&marks).map(|(c, m)| child_json(c, m, at(&c.path))).collect::<Vec<_>>(),
             "grew": s.grew.iter().map(|g| json!({
                 "path": at(&g.path),
                 "size": omg_core::bytes(g.allocated),
@@ -582,9 +583,7 @@ impl Server {
                 "incomplete": t.incomplete,
             })),
             "children": children.iter().zip(&marks).map(|(c, m)| {
-                let mut row = child_json(c, Some(m));
-                row["path"] = self.absolute(root.as_deref(), &c.path).into();
-                row
+                child_json(c, m, self.absolute(root.as_deref(), &c.path))
             }).collect::<Vec<_>>(),
         }))
     }
@@ -796,15 +795,15 @@ fn basename(path: &[u8]) -> String {
     theme::clean(path.rsplit(|&b| b == b'/').next().unwrap_or(path))
 }
 
-fn child_json(child: &Child, mark: Option<&worker::RowMark>) -> Value {
+fn child_json(child: &Child, mark: &worker::RowMark, path: String) -> Value {
     let (state, why) = match mark {
-        Some(worker::RowMark::Deletable) => ("deletable", None),
-        Some(worker::RowMark::Regenerable) => ("regenerable", None),
-        Some(worker::RowMark::Warn(why)) => ("warn", Some(why.clone())),
-        Some(worker::RowMark::Locked(why)) => ("locked", Some(why.clone())),
-        None => ("", None),
+        worker::RowMark::Deletable => ("deletable", None),
+        worker::RowMark::Regenerable => ("regenerable", None),
+        worker::RowMark::Warn(why) => ("warn", Some(why.clone())),
+        worker::RowMark::Locked(why) => ("locked", Some(why.clone())),
     };
     json!({
+        "path": path,
         "p": hex(&child.path),
         "name": basename(&child.path),
         "dir": child.kind == "directory",
@@ -1129,6 +1128,9 @@ mod tests {
         let (index, _dir) = scanned_project();
         let mut server = test_server(index);
         server.home = server.state.parent().unwrap().join("home");
+        let top = server.summary().unwrap()["top"].clone();
+        assert_eq!(top, server.dir(b"").unwrap()["children"]);
+        assert!(top[0]["mark"].as_str().is_some_and(|m| !m.is_empty()));
         let folder = server.dir(b"project").unwrap();
         assert_eq!(folder["total"]["incomplete"], false);
         let rows = folder["children"].as_array().unwrap();

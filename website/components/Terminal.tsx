@@ -319,8 +319,8 @@ export default function Terminal() {
   const onKey = (e: React.KeyboardEvent) => {
     if (mode !== "playground" || sim.screen !== "tui") return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const k = KEYMAP[e.key] ?? e.key;
-    if (k.length > 1 && !/^(Arrow\w+|Enter|Escape|Backspace|Tab|PageUp|PageDown)$/.test(k)) return;
+    const k = e.shiftKey && e.key === "Tab" ? "BackTab" : KEYMAP[e.key] ?? e.key;
+    if (k.length > 1 && !/^(Arrow\w+|Enter|Escape|Backspace|BackTab|Tab|PageUp|PageDown)$/.test(k)) return;
     e.preventDefault();
     e.stopPropagation();
     press(k);
@@ -333,6 +333,9 @@ export default function Terminal() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const line = draft;
+    if (!sim.pending && /^omg\s+web$/.test(line.trim())) {
+      window.open("/playground/web.html", "_blank", "noopener,noreferrer");
+    }
     if (line.trim()) history.current.push(line);
     historyAt.current = history.current.length;
     setDraft("");
@@ -376,6 +379,13 @@ export default function Terminal() {
             </button>
           ))}
         </div>
+        <a className="web-playground" href="/playground/web.html" target="_blank" rel="noopener noreferrer"
+          aria-label="Open OMG Web playground in a new tab">
+          Web<span> playground</span>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <path d="M3 13 13 3M4 3h9v9" />
+          </svg>
+        </a>
         <span className="terminal-title">{tui ? "omg" : "~ zsh"}</span>
         {pressed && (
           <kbd className="pressed" aria-hidden="true">
