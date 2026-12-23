@@ -263,7 +263,7 @@ Not done: Full Disk Access, an iCloud placeholder, a real external drive, a real
 
 The [local candidate check](evidence.md#040-candidate-2026-12-23) on macOS 27.2.1 arm64 passed all seven APFS deletion scenarios with the debug binary. The [earlier Web review](evidence.md#release-review-after-the-web-playground-2026-12-23) records cancellation and confirmation on disposable data.
 
-[CI at `9049865`](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51256774635) ran `scripts/qualify-delete.py` with the debug binary on APFS under Darwin 24.6.0 (arm64 and x86_64) and 25.6.0 (arm64). All seven scenarios passed on each with no skips. Intel coverage is CI only. The final signed Apple silicon package still needs testing.
+[CI at `884d4d5`](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51267639324) passed all eight `scripts/qualify-delete.py` scenarios with the debug binary on APFS under Darwin 24.6.0 and 25.6.0 arm64, with no skips. [Local offline install](evidence.md#permanent-deletion-release-checks-2026-12-23) passed the same scenarios with a disposable signing key. The final production-signed Apple silicon package still needs testing.
 
 ## Gates not passed
 

@@ -70,6 +70,11 @@ def filesystem(path):
                 if (path == point or path.startswith(point.rstrip("/") + "/")) and len(point) > len(best[0]):
                     best = (point, kind)
             return best[1]
+        # stat reports ext4 as ext2/ext3, which is insufficient for the support matrix.
+        if shutil.which("findmnt"):
+            kind = subprocess.run(["findmnt", "-n", "-o", "FSTYPE", "-T", path], capture_output=True, text=True)
+            if kind.returncode == 0 and kind.stdout.strip():
+                return kind.stdout.strip()
         return subprocess.run(["stat", "-f", "-c", "%T", path], capture_output=True, text=True).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return "unknown"

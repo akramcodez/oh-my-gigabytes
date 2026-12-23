@@ -162,7 +162,7 @@ Not done: the signed 0.2.0 package (install, signature, tamper), turning auto de
 
 ## 0.4.0 development checks (2026-12-23)
 
-[CI at `9049865`](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51256774635) ran `scripts/qualify-delete.py` on Windows Server 2022 and 2025 x64, NTFS, with the debug binary. All seven scenarios passed on both with no skips. The Windows 11 Arm job skipped this step.
+[CI at `884d4d5`](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51267639324) passed all eight `scripts/qualify-delete.py` scenarios on Server 2022 and 2025 x64 NTFS with the 0.4.0 debug binary, including symlink and Web API checks. Neither x64 job skipped a scenario. Windows Arm does not run these checks.
 
 [PR #109](https://github.com/akramcodez/oh-my-gigabytes/pull/109) reports 121 Windows GNU tests passed including Web review cancellation with TEMP in a Git checkout, and Web launch and terminal startup and quit on Windows 11. The report does not specify the exact local revision, architecture, filesystem or skipped cases. Repeat the symlink case on a Windows 11 account with permission using the final signed x64 package.
 
