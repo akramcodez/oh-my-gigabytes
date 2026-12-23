@@ -51,12 +51,12 @@ const NAV = [
 const STEPS = [
   {
     title: "Scan",
-    cmd: "omg scan",
-    body: "Walks your home folder and stores names, sizes and times in a local SQLite index. File contents are not read. The one exception: to judge an old Git clone, it reads Git's own config, branch references and index. Nothing is uploaded.",
+    cmd: "omg",
+    body: "Run omg in your terminal. The first launch scans your home folder. Press 2 for Browse, then use the arrow keys and Enter to explore folders by size.",
   },
   {
     title: "Explain",
-    cmd: "omg findings",
+    cmd: "3  Findings",
     body: "Every candidate comes with the rule that matched, the evidence, what regenerates it and its warnings. Folders omg cannot read show as unknown, never as empty.",
   },
   {
@@ -342,7 +342,7 @@ export default async function Home() {
                 </a>
               </div>
               <p className="fine">
-                Node 22 or newer, then run <code>omg</code>. Linux, macOS 15+ on Apple silicon, Windows 11 x64.
+                Node 22+ on Linux, macOS 15+ (Apple silicon) or Windows 11 x64. Run <code>omg</code> or <Link href="/docs#web-mode">use Web mode</Link>.
               </p>
             </section>
 
@@ -366,7 +366,7 @@ export default async function Home() {
             </ul>
 
             <section id="how" className="section" tabIndex={-1} aria-labelledby="how-title">
-              <SectionHead id="how-title" title="How it works" lead="Four steps. The last one is always yours." />
+              <SectionHead id="how-title" title="How it works" lead="Start in the terminal interface (TUI). You choose what to remove." />
               <ol className="steps">
                 {STEPS.map((step, i) => (
                   <li key={step.title}>
@@ -401,7 +401,7 @@ export default async function Home() {
               <SectionHead
                 id="keys-title"
                 title="Keyboard first"
-                lead="Five views and a handful of keys. Everything also works as a command that prints JSON."
+                lead="Press 1 to 5 to switch views, r to scan again, or ? to see all shortcuts."
               />
               <div className="split">
                 <dl className="keys">

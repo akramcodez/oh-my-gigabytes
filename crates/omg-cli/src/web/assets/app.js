@@ -1212,6 +1212,8 @@ function keys(event) {
 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 systemDark.addEventListener("change", applyTheme);
+window.addEventListener("storage", applyTheme);
+window.addEventListener("pageshow", (event) => { if (event.persisted) applyTheme(); });
 applyTheme();
 $("scan").prepend(icon("scan"));
 $("runner").firstElementChild.append(document.querySelector(".scan-logo").cloneNode(true));

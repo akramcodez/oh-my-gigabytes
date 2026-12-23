@@ -170,7 +170,23 @@ export const sessionStorage = {
   setItem: (name: string, value: string) => memory.set(name, value),
   removeItem: (name: string) => memory.delete(name),
 };
-export const localStorage = sessionStorage;
+export const localStorage = {
+  getItem(name: string) {
+    if (name !== "omg-theme") return sessionStorage.getItem(name);
+    try {
+      const theme = globalThis.localStorage.getItem("omg-site-theme");
+      return theme === "auto" || theme === "dark" ? theme : "light";
+    } catch {
+      return sessionStorage.getItem(name) ?? "light";
+    }
+  },
+  setItem(name: string, value: string) {
+    sessionStorage.setItem(name, value);
+    if (name === "omg-theme") {
+      try { globalThis.localStorage.setItem("omg-site-theme", value); } catch {}
+    }
+  },
+};
 
 export async function fetch(url: string, init: { body?: string } = {}) {
   try {

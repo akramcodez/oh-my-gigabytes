@@ -12,10 +12,9 @@ function siteTheme(): Theme {
 function applySiteTheme(theme: Theme) {
   const root = document.documentElement;
   try {
-    if (theme === "auto") localStorage.removeItem("omg-site-theme");
-    else localStorage.setItem("omg-site-theme", theme);
+    localStorage.setItem("omg-site-theme", theme);
   } catch {}
-  root.dataset.theme = theme === "dark" ? "dark" : "light";
+  root.dataset.theme = theme === "dark" || (theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
 }
 
 const initial = (): Sim => ({ ...initialSim(), theme: siteTheme() });
