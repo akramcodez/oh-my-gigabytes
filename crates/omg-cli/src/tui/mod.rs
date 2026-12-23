@@ -1853,6 +1853,14 @@ pub fn run(index: Index) -> Result<()> {
         if let Some(handle) = app.job.take() {
             let _ = handle.join();
         }
+        // Let the worker undo any unconfirmed reviews before the process exits.
+        drop(app.tx);
+        let mut result = result;
+        for response in rx {
+            if let Response::Error(message) = response {
+                result = Err(anyhow::anyhow!(message));
+            }
+        }
         result
     })
 }

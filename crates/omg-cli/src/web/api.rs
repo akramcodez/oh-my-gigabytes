@@ -46,6 +46,8 @@ struct ScanJob {
     handle: JoinHandle<ScanResult>,
 }
 
+type Staged = Option<omg_core::cleanup::Marked>;
+
 pub struct Server {
     port: u16,
     home: PathBuf,
@@ -53,9 +55,9 @@ pub struct Server {
     token: String,
     code: Mutex<Option<String>>,
     index: Mutex<Index>,
-    /// Delete plans this server issued, by fingerprint, with the ids to take back out of OMG
+    /// Delete plans this server issued, by fingerprint, with any path to take back out of OMG
     /// Trash if the user cancels. The page only ever sends a fingerprint back.
-    plans: Mutex<HashMap<String, (DeletePlan, Vec<i64>)>>,
+    plans: Mutex<HashMap<String, (DeletePlan, Staged)>>,
     docker: Mutex<Option<omg_core::docker::Plan>>,
     scan: Mutex<Option<ScanJob>>,
     notices: Mutex<Vec<String>>,
@@ -139,7 +141,13 @@ impl Server {
             job.cancel.store(true, Ordering::Relaxed);
             let _ = job.handle.join();
         }
-        drop(lock(&self.index));
+        let mut index = lock(&self.index);
+        for (fingerprint, (_, undo)) in lock(&self.plans).drain() {
+            index.discard_plan(&fingerprint);
+            if let Err(error) = worker::undo_staging(&index, undo) {
+                eprintln!("Could not undo an unfinished OMG Trash review: {error}");
+            }
+        }
     }
 
     fn host_ok(&self, host: Option<&str>) -> bool {
@@ -287,38 +295,35 @@ impl Server {
                 let (plan, undo) = if body["p"].is_string() {
                     worker::stage_delete(&mut index, &self.home, &path()?, bytes())?
                 } else {
-                    (index.prepare_delete(&ids("ids")?, &self.home)?, vec![])
+                    (index.prepare_delete(&ids("ids")?, &self.home)?, None)
                 };
                 drop(index);
                 Ok(self.issue(plan, undo))
             }
-            ("POST", "/api/delete/keeping") => {
+            ("POST", "/api/delete/keeping" | "/api/delete/alone") => {
                 let fingerprint = body["fingerprint"].as_str().unwrap_or_default();
                 let (plan, undo) = lock(&self.plans)
                     .remove(fingerprint)
                     .ok_or_else(|| anyhow!("this review expired; open it again"))?;
-                let ids = if plan.requested.is_empty() {
-                    plan.keepable.clone()
+                let mut index = lock(&self.index);
+                index.discard_plan(fingerprint);
+                let next = if request.path == "/api/delete/alone" {
+                    match alone_id(&plan) {
+                        Some(id) => index.prepare_delete_alone(id, &self.home),
+                        None => Err(anyhow!(
+                            "select one folder to delete it with the protected files inside"
+                        )),
+                    }
                 } else {
-                    plan.requested.clone()
+                    index.prepare_delete_keeping_protected(&plan.requested, &self.home)
                 };
-                let mut index = lock(&self.index);
-                index.discard_plan(fingerprint);
-                let next = index.prepare_delete_keeping_protected(&ids, &self.home)?;
-                drop(index);
-                Ok(self.issue(next, undo))
-            }
-            ("POST", "/api/delete/alone") => {
-                let fingerprint = body["fingerprint"].as_str().unwrap_or_default();
-                let (plan, undo) = lock(&self.plans)
-                    .remove(fingerprint)
-                    .ok_or_else(|| anyhow!("this review expired; open it again"))?;
-                let [id] = plan.alone[..] else {
-                    bail!("select one folder to delete it with the protected files inside");
+                let next = match next {
+                    Ok(next) => next,
+                    Err(error) => {
+                        worker::undo_staging(&index, undo)?;
+                        return Err(error);
+                    }
                 };
-                let mut index = lock(&self.index);
-                index.discard_plan(fingerprint);
-                let next = index.prepare_delete_alone(id, &self.home)?;
                 drop(index);
                 Ok(self.issue(next, undo))
             }
@@ -331,20 +336,25 @@ impl Server {
                     });
                 }
                 let fingerprint = body["fingerprint"].as_str().unwrap_or_default();
-                let (plan, _) = lock(&self.plans)
+                let (plan, undo) = lock(&self.plans)
                     .remove(fingerprint)
                     .ok_or_else(|| anyhow!("this review expired; open it again"))?;
-                let report =
-                    lock(&self.index).delete_permanently(&plan, fingerprint, &self.home)?;
-                Ok(json!({ "message": deleted_message(&report) }))
+                let mut index = lock(&self.index);
+                match index.delete_permanently(&plan, fingerprint, &self.home) {
+                    Ok(report) => Ok(json!({ "message": deleted_message(&report) })),
+                    Err(error) => {
+                        worker::undo_staging(&index, undo)?;
+                        Err(error)
+                    }
+                }
             }
             ("POST", "/api/delete/cancel") => {
                 let fingerprint = body["fingerprint"].as_str().unwrap_or_default();
                 let entry = lock(&self.plans).remove(fingerprint);
                 let mut index = lock(&self.index);
                 index.discard_plan(fingerprint);
-                for id in entry.map(|(_, undo)| undo).unwrap_or_default() {
-                    index.unmark(id)?;
+                if let Some((_, undo)) = entry {
+                    worker::undo_staging(&index, undo)?;
                 }
                 message("Cancelled. Nothing was deleted.")
             }
@@ -416,9 +426,9 @@ impl Server {
         }
     }
 
-    fn issue(&self, plan: DeletePlan, undo: Vec<i64>) -> Value {
+    fn issue(&self, plan: DeletePlan, undo: Staged) -> Value {
         let root = self.root();
-        let view = plan_json(&plan, &undo, |p| self.absolute(root.as_deref(), p));
+        let view = plan_json(&plan, undo.is_some(), |p| self.absolute(root.as_deref(), p));
         lock(&self.plans).insert(plan.fingerprint.clone(), (plan, undo));
         view
     }
@@ -839,7 +849,14 @@ fn finding_json(f: &Finding, path: String) -> Value {
     })
 }
 
-fn plan_json(plan: &DeletePlan, undo: &[i64], at: impl Fn(&[u8]) -> String) -> Value {
+fn alone_id(plan: &DeletePlan) -> Option<i64> {
+    match plan.alone.as_slice() {
+        [id] if plan.items.is_empty() && plan.requested == [*id] => Some(*id),
+        _ => None,
+    }
+}
+
+fn plan_json(plan: &DeletePlan, staged: bool, at: impl Fn(&[u8]) -> String) -> Value {
     let (kept, skipped): (Vec<_>, Vec<_>) = plan
         .denied
         .iter()
@@ -858,11 +875,11 @@ fn plan_json(plan: &DeletePlan, undo: &[i64], at: impl Fn(&[u8]) -> String) -> V
         "kept": kept.len(),
         "kept_example": kept.first().map(|(p, _)| at(p)),
         "keepable": !plan.keepable.is_empty(),
-        "alone": plan.items.is_empty() && plan.requested.len() <= 1 && plan.alone.len() == 1,
+        "alone": alone_id(plan).is_some(),
         "with_protected": plan.with_protected,
         "protected": plan.protected.iter().map(|p| at(p)).collect::<Vec<_>>(),
         "protected_count": plan.protected.len(),
-        "undo": undo.len(),
+        "undo": u8::from(staged),
     })
 }
 
@@ -1167,10 +1184,88 @@ mod tests {
                 .map(|i| format!("release/{i}.pem").into_bytes())
                 .collect(),
         };
-        let shown = plan_json(&plan, &[], theme::clean);
+        let shown = plan_json(&plan, false, theme::clean);
         assert_eq!(shown["protected_count"], 60);
         assert_eq!(shown["protected"].as_array().unwrap().len(), 60);
         assert_eq!(shown["protected"][59], theme::clean(b"release/59.pem"));
+
+        let mut candidate = DeletePlan {
+            alone: vec![1],
+            with_protected: false,
+            ..plan
+        };
+        assert_eq!(alone_id(&candidate), Some(1));
+        candidate.requested.push(2);
+        assert_eq!(alone_id(&candidate), None);
+    }
+
+    #[cfg(feature = "permanent-delete")]
+    #[test]
+    fn cancelling_a_direct_review_preserves_previously_saved_items() {
+        let (index, _dir) = scanned_project();
+        let mut server = test_server(index);
+        server.home = server.state.parent().unwrap().join("home");
+        let bearer = format!("Bearer {}", "t".repeat(64));
+        let auth = ("Authorization", bearer.as_str());
+        let review = || {
+            let payload = json!({"p": hex(b"project/empty"), "bytes": 123});
+            let plan = body(&post(
+                &server,
+                "/api/delete/prepare",
+                &[auth],
+                &payload.to_string(),
+            ));
+            assert_eq!(plan["count"], 1, "{plan}");
+            let cancel = json!({"fingerprint": plan["fingerprint"]});
+            assert_eq!(
+                post(&server, "/api/delete/cancel", &[auth], &cancel.to_string()).status,
+                200
+            );
+        };
+        review();
+        assert!(lock(&server.index).marked().unwrap().is_empty());
+        lock(&server.index)
+            .mark(b"project/empty", 456, &server.home)
+            .unwrap();
+        review();
+        let saved = lock(&server.index).marked().unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].allocated, 456);
+        let mut replaced = saved[0].clone();
+        replaced.identity.push('x');
+        lock(&server.index).undo_staging(&replaced).unwrap();
+        assert_eq!(lock(&server.index).marked().unwrap().len(), 1);
+        assert!(server.home.join("project/empty").exists());
+        let payload = json!({"p": hex(b"project/empty")});
+        lock(&server.index).unmark(saved[0].id).unwrap();
+        let prepare = || {
+            body(&post(
+                &server,
+                "/api/delete/prepare",
+                &[auth],
+                &payload.to_string(),
+            ))
+        };
+        let plan = prepare();
+        let fingerprint = plan["fingerprint"].as_str().unwrap();
+        // Simulate the core expiring a plan while the browser still has the dialog open.
+        lock(&server.index).discard_plan(fingerprint);
+        let confirmation = json!({"fingerprint": fingerprint});
+        assert_eq!(
+            post(
+                &server,
+                "/api/delete/confirm",
+                &[auth],
+                &confirmation.to_string()
+            )
+            .status,
+            400
+        );
+        assert!(lock(&server.index).marked().unwrap().is_empty());
+        assert!(server.home.join("project/empty").exists());
+        assert_eq!(prepare()["undo"], 1);
+        server.shutdown();
+        assert!(lock(&server.index).marked().unwrap().is_empty());
     }
 
     #[test]

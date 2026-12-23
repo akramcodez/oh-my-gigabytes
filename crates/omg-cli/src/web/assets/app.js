@@ -52,7 +52,7 @@ class Gone extends Error {}
 
 async function api(path, body) {
   const headers = { Authorization: `Bearer ${state.token}` };
-  const init = { headers, cache: "no-store" };
+  const init = { headers, cache: "no-store", keepalive: path === "/api/delete/cancel" };
   if (body !== undefined) {
     init.method = "POST";
     headers["Content-Type"] = "application/json";
@@ -115,9 +115,12 @@ async function signIn() {
   }
   state.token = sessionStorage.getItem("omg-token");
   if (!state.token) return gate("This page needs a fresh link.");
+  // Reading a finished job consumes its status. Load the summary after that result.
+  const scan = await api("/api/scan").catch(() => null);
+  if (!state.token) return;
   await refresh();
   if (!state.token) return;
-  const scan = await api("/api/scan").catch(() => null);
+  if (scan?.message) toast(scan.message);
   if (scan && scan.running) poll();
   else if (scan && scan.other) toast("Another scan is running.");
   setTimeout(checkUpdate, 1500);
@@ -399,7 +402,7 @@ function overview() {
         "No growth recorded between scans."),
       panel("OMG Trash", link("Review list", "#trash"), [
         line(plural(s.marked.length, "item"), s.marked_size, null, null, "Estimated"),
-        line("Freed by OMG", s.freed, null, () => { location.hash = "deleted"; }, "Deleted"),
+        line("Freed by OMG", "≈ " + s.freed, null, () => { location.hash = "deleted"; }, "Deleted"),
         h("p", {}, s.auto.on ? s.auto.next : "Saving an item here leaves the original in place."),
       ])),
   ];
@@ -753,7 +756,7 @@ function trash() {
 
 function deleted() {
   const s = state.summary;
-  const title = heading("Deleted", `${s.freed} freed by OMG · History is kept for ${s.deleted_days} days.`,
+  const title = heading("Deleted", `≈ ${s.freed} freed by OMG · History is kept for ${s.deleted_days} days.`,
     s.deleted.length ? button("Clear log", () => confirm("Clear the deleted log?", "This only clears the list.", "Clear log",
       () => act("/api/deleted/forget", {}))) : null);
   if (!s.deleted.length) return [title, empty("Nothing deleted yet", "Completed deletions will appear here.")];
@@ -788,6 +791,7 @@ async function review(body) {
     await reviewPlan(body);
   } finally {
     state.reviewing = false;
+    state.pendingReview = null;
   }
 }
 
@@ -800,6 +804,7 @@ async function reviewPlan(body) {
     return refresh();
   }
   for (;;) {
+    state.pendingReview = plan.fingerprint;
     if (plan.whole_refused) {
       const choice = await dialog((done) => [
         h("h3", {}, "Cannot delete this whole"),
@@ -855,6 +860,7 @@ async function reviewPlan(body) {
         button("Yes, delete permanently", () => done(true), "danger")),
     ]);
     if (!yes) return cancel(plan);
+    state.pendingReview = null;
     toast("Deleting.");
     return act("/api/delete/confirm", { fingerprint: plan.fingerprint });
   }
@@ -1218,6 +1224,9 @@ $("theme").addEventListener("click", () => {
 $("help").addEventListener("click", help);
 document.addEventListener("keydown", keys);
 window.addEventListener("resize", revealSelection);
+window.addEventListener("pagehide", () => {
+  if (state.pendingReview) api("/api/delete/cancel", { fingerprint: state.pendingReview }).catch(() => {});
+});
 window.addEventListener("hashchange", () => (/^#[0-9a-f]{64}$/.test(location.hash) ? location.reload() : route()));
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state.token && !state.polling) refresh();
