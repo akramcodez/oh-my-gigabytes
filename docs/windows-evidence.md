@@ -160,6 +160,12 @@ Same PC and account as the 0.1.0 check. Binary: `omg.exe` from `Release build` r
 
 Not done: the signed 0.2.0 package (install, signature, tamper), turning auto delete on and off, the interface by hand (small terminals, scan animation), a symbolic link root.
 
+## 0.4.0 development checks (2026-12-23)
+
+[CI at `884d4d5`](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51267639324) passed all eight `scripts/qualify-delete.py` scenarios on Server 2022 and 2025 x64 NTFS with the 0.4.0 debug binary, including symlink and Web API checks. Neither x64 job skipped a scenario. Windows Arm does not run these checks.
+
+[PR #109](https://github.com/akramcodez/oh-my-gigabytes/pull/109) reports 121 Windows GNU tests passed including Web review cancellation with TEMP in a Git checkout, and Web launch and terminal startup and quit on Windows 11. The report does not specify the exact local revision, architecture, filesystem or skipped cases. Repeat the symlink case on a Windows 11 account with permission using the final signed x64 package.
+
 ## Known gaps (not done, not claimed)
 
 - **Hard-link counts.** Enumeration does not read link counts, so each Windows name counts once. Data reachable by two names is double-counted in folder totals until link counts are read (plan W02).

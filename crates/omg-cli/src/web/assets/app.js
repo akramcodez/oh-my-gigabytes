@@ -784,6 +784,8 @@ function list(items) {
   return h("ul", {}, items.map(([a, b]) => h("li", {}, h("span", {}, a), h("span", {}, b || ""))));
 }
 
+const DELETE_NOTICE = "Deletion bypasses the system Trash or Recycle Bin and cannot be undone.";
+
 async function review(body) {
   if (state.reviewing) return;
   state.reviewing = true;
@@ -849,7 +851,7 @@ async function reviewPlan(body) {
     const yes = await dialog((done) => [
       h("p", { class: "lead" }, `${plan.count} item(s) · ≈ ${plan.size}`),
       h("h3", {}, "Delete permanently?"),
-      h("p", {}, "This cannot be undone."),
+      h("p", {}, DELETE_NOTICE),
       list(plan.items.map((i) => [i.warning ? [i.path, h("small", { class: "warnline" }, i.warning)] : i.path, i.size])),
       plan.kept ? h("p", {}, `Keeps ${plan.kept} protected item(s), e.g. ${plan.kept_example}`) : null,
       plan.with_protected ? h("p", { class: "warnline" }, `These ${plan.protected_count} protected file(s) inside go with it:`) : null,
@@ -1029,7 +1031,7 @@ async function autoDelete() {
   }
   const allowed = await dialog((done) => [
     h("h3", {}, risky.checked ? "Include risky items in auto delete?" : "Allow auto delete?"),
-    h("p", {}, `Eligible items in OMG Trash will be permanently deleted after ${plural(days, "day")} without asking again. Changed items wait again. Protected items stay excluded.`),
+    h("p", {}, `Eligible items in OMG Trash will be permanently deleted after ${plural(days, "day")} without asking again. ${DELETE_NOTICE} Changed items wait again. Protected items stay excluded.`),
     h("p", {}, risky.checked ? "This includes eligible repositories, app data, toolchains, models, developer data and old downloads." : "Risky items stay excluded."),
     h("p", {}, plugged.checked ? "Runs only on power." : "Runs on battery too."),
     h("div", { class: "buttons" }, button("Cancel", () => done(false)),

@@ -180,8 +180,8 @@ enum Command {
         #[arg(long,required=true,num_args=1..)]
         candidate: Vec<String>,
     },
-    /// Delete findings of chosen categories in one step, for scripts: without --confirm it only
-    /// prints what would go and a fingerprint; with it, deletes exactly that
+    /// Preview matching findings and a fingerprint. With --confirm, permanently delete the
+    /// reviewed selection without using the system Trash or Recycle Bin.
     Clean {
         /// Category to include (repeat for more), e.g. build_artifacts or package_caches
         #[arg(long, required = true)]
@@ -1065,7 +1065,7 @@ fn auto_delete(command: &AutoDeleteCommand, state: PathBuf) -> Result<()> {
                  - {}\n\
                  - {}\n\
                  - You get a notification after each run that deletes something. Turn it off any time with `omg auto-delete off`.\n\
-                 Deleted items do not go to the system Trash and cannot be restored.",
+                 Deletion bypasses the system Trash or Recycle Bin and cannot be undone.",
                 if *include_risky {
                     "Whole repositories, application data, toolchains, models, SDKs and old downloads are included."
                 } else {
@@ -1182,7 +1182,7 @@ fn clean(
             eprintln!("omg: nothing matches; nothing deleted");
         } else {
             eprintln!(
-                "omg: nothing deleted yet. To delete exactly these {} item(s) ({}), run the same command with --confirm {}",
+                "omg: nothing deleted yet. Deletion bypasses the system Trash or Recycle Bin. To permanently delete exactly these {} item(s) ({}), run the same command with --confirm {}",
                 selection.items.len(),
                 omg_core::bytes(selection.bytes),
                 selection.fingerprint

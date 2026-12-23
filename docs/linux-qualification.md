@@ -1,6 +1,6 @@
 # Linux qualification matrix
 
-Status: **no profile is qualified.** This page records what was actually run, and what is still missing. Updated 2026-11-21. A profile moves to `qualified` only when every capability's native evidence below is recorded and reproducible. Until then `capability::permanent_delete` reports `development-unqualified` for ext-family, tmpfs and Btrfs, and `os_trash` is `unsupported`.
+Status: **no profile is qualified.** This page records what was actually run, and what is still missing. Updated 2026-12-23. A profile moves to `qualified` only when every capability's native evidence below is recorded and reproducible. Until then `capability::permanent_delete` reports `development-unqualified` for ext-family, tmpfs and Btrfs, and `os_trash` is `unsupported`.
 
 ## Capabilities
 
@@ -10,6 +10,12 @@ Status: **no profile is qualified.** This page records what was actually run, an
 | Permanent delete (D15) | Home-only, confirmed plan, revalidated, not recoverable | `development-unqualified` on ext-family, tmpfs, Btrfs |
 | OS Trash | Reversible move to the freedesktop Trash | `unsupported` (see `the OS Trash investigation (Git history)`) |
 | Service | Optional scan-only systemd user unit | Development; Linux-only tests pass here; desktop notifications broken on this host |
+
+## 0.4.0 development checks (2026-12-23)
+
+[CI at `884d4d5`](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51267639324) ran `scripts/qualify-delete.py` with the 0.4.0 debug binary. Seven terminal scenarios and the Web API cancel, confirm and rescan scenario passed with no skips on ext-family disks (6.8.0-1077-azure and 7.0.0-1018-aws x86_64, 7.0.0-1020-azure aarch64). The old `stat` output did not distinguish ext4. On 7.0.0-1018-aws, `bash scripts/check-linux-filesystems.sh target/debug/omg` also passed all eight scenarios on both tmpfs and Btrfs and verified XFS scan-only behavior. These were hosted tests.
+
+[PR #109](https://github.com/akramcodez/oh-my-gigabytes/pull/109) reports Web launch and terminal startup and quit on WSL2, 258 workspace tests passed with three skips and 72 CLI tests passed on rerun with one Btrfs skip. The exact local revision, kernel, architecture and filesystem were not recorded. Final signed tests on native Linux remain outstanding.
 
 ## Profiles
 
@@ -30,7 +36,7 @@ Status: **no profile is qualified.** This page records what was actually run, an
 | Service: second account | Owner's PC, Docker (root in `ubuntu:24.04`, client as `nobody`), 2026-10-19 | A connection from another user to a deliberately world-connectable socket got no answer, `rejected_peers` was 1 and the request was never handled (`a_connection_from_another_user_is_dropped_without_an_answer`); also runs in CI on `ubuntu-24.04` with `sudo -u omgother` | — | — | Passed |
 | Kernel without `openat2` (simulated) | Owner's PC, 2026-10-19 | `scripts/check-no-openat2.sh`: with `openat2` returning `ENOSYS` through a seccomp filter, `omg scan` stops with "openat2 is unavailable: omg needs Linux 5.6 or newer" and creates no database | — | — | Passed as a simulation on kernel 5.15. A real kernel older than 5.6 is still untested |
 | Delete qualification through the interface (`scripts/qualify-delete.py`, debug build of the branch) | GitHub `ubuntu-22.04` (kernel 6.8), `ubuntu-24.04` and `ubuntu-24.04-arm` (kernel 7.0), ext4 runner disk; Btrfs loop image (`scripts/fs-sandbox.sh btrfs up`) on `ubuntu-24.04`; run 43678086940, 2026-11-15 | Not part of this run | 7 of 7 on each: Esc keeps the file; "Yes" deletes only the confirmed file; a `.pem` is refused with no question; a 220-item folder is deleted whole; links inside a deleted folder are removed as links and their targets keep their content; deleting one name of a hard-linked file keeps the other; a file replaced between the question and "Yes" is skipped | Btrfs: reported | Passed on hosted runners. Runs in CI on every Linux leg |
-| XFS (loop image) | **Not available** | Not run: `mkfs.xfs` is not installed and `sudo` needs a password on the test host | Refused by design | — | **Missing**. XFS is accepted for scanning in code and the magic number is unit-tested; `scripts/fs-sandbox.sh xfs` is untried |
+| XFS (loop image) | [Hosted Ubuntu 24.04](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51267639324/job/158364724971) | Scan passed | Web API rejected delete preparation and both files remained intact | No separate check | Debug build passed. Repeat with signed release. |
 | FUSE, cloud, network mounts (sshfs, rclone, gvfs) | Not tested | Expected to be refused by root acquisition (filesystem allowlist); not verified | Not run | — | **Missing** |
 
 ## Requirements observed (not yet proven minimums)

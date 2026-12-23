@@ -112,7 +112,7 @@ Everything below runs on a commit that has passed `Checks`. Steps marked **owner
    Add `--publishable` only for the build you intend to put on npm; without it the packages stay `private` and npm refuses to publish them.
 4. **Check locally.** Install `signed/offline/oh-my-gigabytes-offline-<target>-<version>.tgz` on your machines (WSL and PowerShell) and run `omg --version`, `omg doctor` (all must print `permanent delete: development-unqualified`), `omg scan`. Because these builds can delete, delete one throwaway file under a folder you created for the purpose (use a separate `HOME`/`USERPROFILE` if in doubt) before publishing, and check that Cancel leaves it alone. `node scripts/verify-release.js` verifies an artifact directory offline.
 5. **Draft release (owner).** Create a draft GitHub Release and upload `signed/tarballs/*`, `signed/offline/*`, `SHA256SUMS`, `release-public.pem`, `KEY-FINGERPRINT.txt` and the SBOM. Publish the key fingerprint somewhere independent of the release (the README, `SECURITY.md`, a post).
-6. **Smoke.** Run `Install smoke test` with `source=release`, the release tag and the trusted fingerprint (and `previous_tag` for an upgrade check).
+6. **Smoke.** Run `Install smoke test` with `source=release`, the release tag and the trusted fingerprint (and `previous_tag` for an upgrade check). Download the `deletion-*` reports from that run. They cover the installed offline binary in disposable homes via the terminal and Web API. Compare each binary SHA-256 with its signed manifest and record the release commit, run ID and any skips. A dry run uses a temporary key.
 7. **npm (owner).** `npm publish` each tarball with the platform packages first and `oh-my-gigabytes-<version>.tgz` last. A stable version such as `0.1.0` goes to `latest`, so a plain `npm install oh-my-gigabytes` selects it; a pre-release such as `0.1.0-beta.2` needs `--tag beta` (npm refuses a pre-release on `latest` without an explicit tag). Afterwards `npm dist-tag ls oh-my-gigabytes` must show `latest` on the new version. Names `oh-my-gigabytes` and `oh-my-gigabytes-<target>` were unclaimed on 2026-10-18.
 8. **Publish the release**, record the run ids under [Not passed yet](#not-passed-yet), and set `VERSION` in `website/lib/site.ts` to the new version (the website shows it).
 
@@ -144,6 +144,12 @@ Known issue: `.dmg` files stay protected as disk images, so old installers in th
 
 ## Not passed yet
 
-- Linux ARM64 and Windows on Arm have only hosted-runner evidence; macOS has hosted runners plus one Apple silicon Mac, without an iCloud placeholder inside a scanned folder, a real external drive or a second terminal app.
-- Permanent delete is not qualified on any platform: no recorded native evidence per filesystem, the XFS, Btrfs and old-kernel runs are missing, and the CI-built Linux binary has deleted only under WSL2, not on native Linux hardware. It ships as `development-unqualified` on the owner's decision, with that label in the README, `omg doctor` and the signed manifest.
-- Kernel floor, XFS and Btrfs native runs, service qualification, Windows hard-link totals, ConPTY and virtual-disk matrices, benchmarks, usability review.
+Permanent deletion remains `development-unqualified` on every platform. The [0.4.0 checks](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51256774635) used debug binaries. The [release build](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51259552250) also used `9049865`, before the later Web changes. Repeat the build, signed installation and upgrade checks on the final commit.
+
+- [Linux](linux-qualification.md) requires signed tests on native ext4, Btrfs and tmpfs, including ARM64 coverage. Check kernel 5.6 and confirm XFS allows scanning but refuses deletion. WSL2 and hosted tests cover only part of this matrix.
+- [Windows](windows-evidence.md) needs signed Windows 11 x64 NTFS tests with symlink privileges, junctions and cloud placeholders. Windows on Arm remains experimental and skips deletion qualification.
+- [macOS](macos-evidence.md) needs the signed Apple silicon APFS run and the [hands-on checks](mac-final-check.md), including iCloud placeholders, an external drive and a real terminal app.
+
+For [issue #110](https://github.com/akramcodez/oh-my-gigabytes/issues/110), record the commit, package digest, OS, architecture, filesystem and skipped cases for each environment. In disposable homes verify Web and TUI cancellation, confirmation and rescan, including saved entries, changed or protected files, links, interruption and auto-delete holds. Keep unsupported combinations explicit. Before changing the designation, reconcile the support table, security policy, site, release notes, `omg doctor`, manifest and launcher validation. Check that older signed releases still work.
+
+Other open work includes service qualification, Windows hard-link totals, wider ConPTY and virtual-disk coverage, benchmarks and usability review.

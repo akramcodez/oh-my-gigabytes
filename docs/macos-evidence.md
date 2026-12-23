@@ -259,6 +259,12 @@ Same Mac, macOS 27.2.1. Commit `ed2b00f`, `Release build` run 49215568536, signe
 
 Not done: Full Disk Access, an iCloud placeholder, a real external drive, a real terminal app, `qualify-delete.py` with the signed binary, `omg web` from the registry install, and auto delete with the real launchd.
 
+## 0.4.0 development checks (2026-12-23)
+
+The [local candidate check](evidence.md#040-candidate-2026-12-23) on macOS 27.2.1 arm64 passed all seven APFS deletion scenarios with the debug binary. The [earlier Web review](evidence.md#release-review-after-the-web-playground-2026-12-23) records cancellation and confirmation on disposable data.
+
+[CI at `884d4d5`](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51267639324) passed all eight `scripts/qualify-delete.py` scenarios with the debug binary on APFS under Darwin 24.6.0 and 25.6.0 arm64, with no skips. [Local offline install](evidence.md#permanent-deletion-release-checks-2026-12-23) passed the same scenarios with a disposable signing key. The final production-signed Apple silicon package still needs testing.
+
 ## Gates not passed
 
 No macOS older than 15, only one real Mac (Apple silicon, macOS 26 and 27), no Intel Mac, no iCloud placeholder inside a scanned folder, no Time Machine behaviour, no real USB drive or SMB share, no second terminal app, and no Apple notarization or code-signing identity. Full Disk Access and the CI-built package signed with the production key were checked on 2026-11-21. Auto delete (D16, [evidence.md](evidence.md)) has passed its tests on one Mac, but its launchd agent has not run after a real login, and its notification and battery check have not been seen on real hardware.

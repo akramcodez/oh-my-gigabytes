@@ -84,13 +84,15 @@ When a newer release is on npm, Options (`m` in the terminal, the Options button
 
 ## Platforms
 
-| System | Scans | Deletes on |
-| --- | --- | --- |
-| Linux x86_64, ARM64 (glibc 2.28+, kernel 5.6+) | ext4, XFS, Btrfs, tmpfs | ext4, Btrfs, tmpfs |
-| Windows 11 x64 | NTFS, ReFS | NTFS |
-| macOS 15+ on Apple silicon | APFS, HFS+, exFAT, FAT | APFS |
+The full build enables permanent deletion on the filesystems below. It remains `development-unqualified` on every platform. OMG Trash saves items for review. Confirmed deletion bypasses the system Trash or Recycle Bin.
 
-Test records: [Linux](docs/linux-qualification.md), [macOS](docs/macos-evidence.md), [Windows](docs/windows-evidence.md).
+| System | Scans | Permanent delete | Verification limits |
+| --- | --- | --- | --- |
+| [Linux](docs/linux-qualification.md) x86_64 and ARM64, glibc 2.28+, kernel 5.6+ | ext4, XFS, Btrfs, tmpfs | ext4, Btrfs, tmpfs | Kernel 5.6 unverified. ARM64 and XFS scan-only behavior tested in CI. |
+| [Windows](docs/windows-evidence.md) 11 x64 | NTFS, ReFS | NTFS | ReFS tested on hosted Windows Server. Windows 11 symlink retest pending. |
+| [macOS](docs/macos-evidence.md) 15+ on Apple silicon | APFS, HFS+, exFAT, FAT | APFS | iCloud placeholders and physical external drives unverified. |
+
+See [remaining release checks](docs/release.md#not-passed-yet) for the signed packages.
 
 ## Uninstall
 

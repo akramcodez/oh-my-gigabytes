@@ -46,7 +46,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: echo "TMPDIR=$(cd "$RUNNER_TEMP" && pwd -P)" >> "$GITHUB_ENV"
       - run: cargo fmt --all -- --check
-      # The default build and the analysis-only build (the one that ships) are both linted and tested.
+      # The default build and the analysis-only build are both linted and tested.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo clippy --workspace --all-targets --no-default-features --locked -- -D warnings
       - run: cargo test --workspace --locked
@@ -79,10 +79,8 @@ jobs:
         run: python3 scripts/qualify-delete.py --binary target/debug/omg --root "${TMPDIR:-$RUNNER_TEMP}"
       - if: matrix.os == 'ubuntu-24.04'
         run: |
-          sudo apt-get install -y -qq btrfs-progs >/dev/null
-          scripts/fs-sandbox.sh btrfs up
-          python3 scripts/qualify-delete.py --binary target/debug/omg --root /mnt/omg-btrfs-sandbox
-          scripts/fs-sandbox.sh btrfs down
+          sudo apt-get install -y -qq btrfs-progs xfsprogs >/dev/null
+          bash scripts/check-linux-filesystems.sh target/debug/omg
       # Windows on Arm is a Rust-only leg: the launcher has no win32-arm64 target in this release.
       - if: matrix.os != 'windows-11-arm'
         run: node --test packages/oh-my-gigabytes/test/release.test.js

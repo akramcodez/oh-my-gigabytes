@@ -4,13 +4,15 @@
     python3 scripts/qualify-delete.py --binary PATH [--root DIR] [--report FILE]
 
 Each scenario makes a fresh home and state folder under DIR (default: the system temp folder),
-scans it, drives the real interface in a terminal (a PTY on Linux and macOS, ConPTY on Windows,
+scans it, uses the loopback Web API or drives a terminal (a PTY on Linux and macOS, ConPTY on Windows,
 which needs `pip install pywinpty==2.0.15`) and checks what is left on disk. omg only ever sees
 the throwaway home: HOME (USERPROFILE and LOCALAPPDATA on Windows) points at it for omg alone.
 Put DIR on the filesystem being qualified, for example a mounted image from scripts/fs-sandbox.sh.
-Prints PASS or FAIL per scenario and exits 1 if any failed; --report also writes them as JSON.
+Prints PASS, SKIP or FAIL per scenario and exits 1 if any failed; --report also writes them as JSON.
 """
 import argparse
+import hashlib
+import http.client
 import json
 import os
 import platform
@@ -68,6 +70,11 @@ def filesystem(path):
                 if (path == point or path.startswith(point.rstrip("/") + "/")) and len(point) > len(best[0]):
                     best = (point, kind)
             return best[1]
+        # stat reports ext4 as ext2/ext3, which is insufficient for the support matrix.
+        if shutil.which("findmnt"):
+            kind = subprocess.run(["findmnt", "-n", "-o", "FSTYPE", "-T", path], capture_output=True, text=True)
+            if kind.returncode == 0 and kind.stdout.strip():
+                return kind.stdout.strip()
         return subprocess.run(["stat", "-f", "-c", "%T", path], capture_output=True, text=True).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return "unknown"
@@ -112,11 +119,13 @@ class Run:
     def omg(self, state, env, *args):
         return subprocess.run([str(self.binary), "--state-dir", str(state), *args], capture_output=True, text=True, env=env)
 
-    def open(self, home, state, env, name):
-        """Scan the throwaway home, open the interface in its folder q and wait for `name`."""
+    def scan(self, home, state, env):
         scan = self.omg(state, env, "scan", "--root", str(home), "--no-suggest")
         if scan.returncode != 0 or '"state": "complete"' not in scan.stdout:
             raise AssertionError(f"scan failed: {scan.stdout}{scan.stderr}")
+
+    def open(self, home, state, env, name):
+        self.scan(home, state, env)
         ui = Interface(self.binary, state, env)
         try:
             ui.send("2")
@@ -136,9 +145,12 @@ class Run:
         ui = None
         try:
             ui, ok, note = body(base, home, state, env)
-            if ok and not ui.quit():
-                ok, note = False, "the interface did not quit cleanly"
-            screen = "" if ok else ui.screen.text()
+            if ok and ui:
+                if ui.quit():
+                    self.scan(home, state, env)
+                else:
+                    ok, note = False, "the interface did not quit cleanly"
+            screen = ui.screen.text() if ui and not ok else ""
         except Exception as error:  # a failed step is a failed scenario, not a crash of the run
             ok, note, screen = False, f"{type(error).__name__}: {error}", ui.screen.text() if ui else ""
         finally:
@@ -283,6 +295,74 @@ def replaced_after_the_question_is_skipped(run):
     run.scenario("A file replaced after the question is skipped, not deleted", body)
 
 
+def web_review(run, scan_only=False):
+    def body(base, home, state, env):
+        target, sibling = home / "q/target.bin", home / "q/keep.bin"
+        target.write_bytes(b"review")
+        sibling.write_bytes(b"keep")
+        run.scan(home, state, env)
+        command = [str(run.binary), "--state-dir", str(state), "web", "--no-open"]
+        with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, text=True) as process:
+            try:
+                link = re.fullmatch(r"omg web: http://127[.]0[.]0[.]1:(\d+)/#([a-f0-9]+)", process.stdout.readline().strip())
+                if not link:
+                    raise AssertionError("missing Web sign-in link")
+                port, code = link.groups()
+                headers = {"Origin": f"http://127.0.0.1:{port}", "Sec-Fetch-Site": "same-origin",
+                           "Content-Type": "application/json"}
+
+                def api(route, data=None, expected=200):
+                    conn = http.client.HTTPConnection("127.0.0.1", int(port), timeout=15)
+                    try:
+                        conn.request("GET" if data is None else "POST", "/api/" + route,
+                                     None if data is None else json.dumps(data), headers)
+                        response = conn.getresponse()
+                        if response.status != expected:
+                            raise AssertionError(f"{route} returned {response.status}")
+                        return json.load(response)
+                    finally:
+                        conn.close()
+
+                headers["Authorization"] = "Bearer " + api("session", {"code": code})["token"]
+                item = {"p": b"q/target.bin".hex(), "bytes": target.stat().st_size}
+                if scan_only:
+                    refusal = api("delete/prepare", item, expected=400)
+                    if "permanent deletion is not available" not in refusal["error"]:
+                        raise AssertionError("expected a filesystem refusal")
+                    api("stop", {})
+                    process.wait(timeout=10)
+                    ok = process.returncode == 0 and target.read_bytes() == b"review" and sibling.read_bytes() == b"keep"
+                    return None, ok, "" if ok else "unexpected exit or file change"
+                api("trash/add", item)
+                saved = api("summary")["marked"]
+                if [row["p"] for row in saved] != [item["p"]]:
+                    raise AssertionError("unexpected saved items")
+                for action in ("cancel", "confirm"):
+                    plan = api("delete/prepare", item)
+                    if plan["count"] != 1:
+                        raise AssertionError("expected one reviewed item")
+                    api("delete/" + action, {"fingerprint": plan["fingerprint"]})
+                    if action == "cancel":
+                        if target.read_bytes() != b"review" or api("summary")["marked"] != saved:
+                            raise AssertionError("cancel changed the file or saved entry")
+                api("scan", {"full": True})
+                deadline = time.monotonic() + 30
+                while (status := api("scan"))["running"] and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                if status.get("state") != "complete" or api("summary")["marked"]:
+                    raise AssertionError("rescan failed or saved entry remains")
+                api("stop", {})
+                process.wait(timeout=10)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+        ok = process.returncode == 0 and not target.exists() and sibling.read_bytes() == b"keep"
+        return None, ok, "" if ok else "unexpected exit or file scope"
+    name = "XFS scan succeeds and delete preparation is refused" if scan_only else (
+        "Web API cancel preserves a saved item, confirm removes only it and rescan completes")
+    run.scenario(name, body)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--binary", required=True, type=Path, help="the omg binary to qualify")
@@ -298,12 +378,13 @@ def main():
     doctor = subprocess.run([str(binary), "--state-dir", str(probe / "s"), "doctor"], capture_output=True, text=True).stdout
     shutil.rmtree(probe, ignore_errors=True)
     delete = next((line.split(":", 1)[1].strip() for line in doctor.splitlines() if line.startswith("permanent delete:")), "unknown")
+    fs = filesystem(root)
     system = f"{platform.system()} {platform.release()} {platform.machine()}"
-    print(f"{version} on {system}, filesystem {filesystem(root)} at {root}, permanent delete: {delete}", flush=True)
+    print(f"{version} on {system}, filesystem {fs} at {root}, permanent delete: {delete}", flush=True)
     if delete in ("unknown", "unsupported"):
         sys.exit("this build or filesystem offers no permanent delete")
     run = Run(binary, root)
-    for scenario in (
+    scenarios = (
         cancel_keeps_the_file,
         confirm_deletes_only_that_file,
         protected_file_is_refused,
@@ -311,13 +392,22 @@ def main():
         link_inside_is_not_followed,
         hard_link_keeps_the_other_name,
         replaced_after_the_question_is_skipped,
-    ):
-        scenario(run)
+    )
+    if fs == "xfs":
+        web_review(run, scan_only=True)
+    else:
+        for scenario in scenarios:
+            scenario(run)
+        web_review(run)
     failed = [r for r in run.results if r["pass"] is False]
-    print(f"{len(run.results) - len(failed)} of {len(run.results)} passed or skipped, {len(failed)} failed")
+    skipped = sum(r["pass"] is None for r in run.results)
+    passed = len(run.results) - len(failed) - skipped
+    print(f"{passed} passed, {skipped} skipped, {len(failed)} failed")
     if args.report:
         args.report.write_text(json.dumps({
-            "binary": version, "system": system, "filesystem": filesystem(root),
+            "sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+            "passed": passed, "skipped": skipped, "failed": len(failed),
+            "binary": version, "system": system, "filesystem": fs,
             "permanent_delete": delete, "results": run.results,
         }, indent=2) + "\n")
     sys.exit(1 if failed else 0)
