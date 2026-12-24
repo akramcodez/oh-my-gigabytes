@@ -2,15 +2,32 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## 0.4.1 signed release (2026-12-24)
+
+The [public release](https://github.com/akramcodez/oh-my-gigabytes/releases/tag/v0.4.1) points to `e7136c7`. From the local release folder, `node registry.cjs` (a session-only script) checked that all five npm packages had `latest` set to 0.4.1 and compared each downloaded tarball byte for byte with the signed release files. All five matched. On macOS arm64, `npm install -g --prefix "$PWD/npm-check" --ignore-scripts --prefer-online oh-my-gigabytes@latest` installed two packages. `npm-check/bin/omg --version` printed `omg 0.4.1` and `npm-check/bin/omg --state-dir "$PWD/state" doctor` reported `development-unqualified`.
+
+Commit `e7136c7` passed [Checks](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51505166084). [Release build](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51506561541) produced four binaries and a dependency inventory. Each binary passed `gh attestation verify "$binary" --repo akramcodez/oh-my-gigabytes --source-digest e7136c7fe5db61a437eafb7a5513d4086675638d --signer-workflow akramcodez/oh-my-gigabytes/.github/workflows/release.yml`. All 13 GitHub draft asset digests matched the local files.
+
+On macOS 27.2.1 arm64 (APFS, Node 22.23.4), with `d` set to the release folder, these commands tested the signed offline build.
+
+```sh
+npm install --global --prefix "$d/mac" --ignore-scripts --offline "$d"/signed/offline/*darwin*.tgz
+python3 scripts/qualify-delete.py --binary "$d/mac/lib/node_modules/oh-my-gigabytes/vendor/darwin-arm64/omg" --root "$d" --report "$d/mac.json"
+```
+
+The launcher reported `omg 0.4.1`. All eight scenarios passed in disposable homes. [Install smoke test](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51507449817) ran with `source=release`, `release_tag=v0.4.1` and `previous_tag=v0.4.0`. All seven runners passed. Ten reports recorded 73 passes, no skips and no failures, including one scan and refusal check on XFS. Every report and the local run matched its signed binary SHA-256. The [remaining platform checks](release.md#not-passed-yet) still apply.
+
+On the same Mac, the built-in browser showed the logo rising above the right side of a notification after adding a disposable file to OMG Trash in `omg web --no-open`. In `website/`, `npm ci --no-audit --no-fund`, `npm run lint`, `npm run typecheck` and `NEXT_TELEMETRY_DISABLED=1 npm run build` passed.
+
 ## Web toast and scan animations (0.4.1)
 
 On macOS 27.2.1 arm64 with Rust 1.95.0, `node --check crates/omg-cli/src/web/assets/app.js` and `cargo test --locked -p omg-cli` passed (58 unit and 11 integration tests). These checks do not verify motion in a browser. Cross-platform checks and signed release tests remain pending.
 
-## 0.4.1 candidate
+## Earlier 0.4.1 candidate
 
 Based on `caf2696` after [all 13 PR checks](https://github.com/akramcodez/oh-my-gigabytes/pull/115/checks) passed. On macOS 27.2.1 arm64 with Node 22.23.4, `cargo fmt --all -- --check` and `cargo build --offline -p omg-cli --locked` passed. `target/debug/omg --version` reported `omg 0.4.1`. `cargo test --offline -p omg-cli --locked` passed 69 tests. With the build directory linked at `target`, `node --test packages/oh-my-gigabytes/test/release.test.js` passed 24 tests including the native offline installation. One test requires Linux x64. Candidate CI, release artifacts, production signing and signed release smoke tests remain pending.
 
-## Web folder navigation (unreleased)
+## Web folder navigation (0.4.1)
 
 On macOS, `cargo build --offline --locked -p omg-cli` and `cargo test --offline -p omg-cli --locked` passed (69 tests). In `omg web --no-open`, the built-in browser showed the primary hover colour, single-click navigation at the row centre and chevron, Shift-click inspection and parent navigation. A local timing probe (`python3 ../dirbench.py "$CARGO_TARGET_DIR/debug/omg"`, session-only script) made four sequential GETs to `/api/dir` for each of five directories in a 651,006-entry index. Median response time including JSON decoding went from 45 to 8.5 ms. This excludes browser rendering. Windows and Linux remain unverified for this change.
 

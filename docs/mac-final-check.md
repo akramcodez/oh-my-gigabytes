@@ -1,6 +1,6 @@
 # macOS final check before a release
 
-A hands-on pass for the owner's Apple silicon Mac, to run on the commit that will become the next release (now `0.4.1`). The automated suite and a first real-Mac pass already ran on 2026-11-01 ([macos-evidence.md](macos-evidence.md), "Real Mac"). This pass repeats them on the merged tree (macOS work plus the Linux and Windows delete release, 2026-11-02), and adds what has never been tested on real hardware: Full Disk Access, iCloud placeholder files, a real external drive, other terminal apps, and the binary that CI actually builds for release.
+A hands-on pass for the owner's Apple silicon Mac, to run on the release commit (examples use `0.4.1`). The automated suite and a first real-Mac pass already ran on 2026-11-01 ([macos-evidence.md](macos-evidence.md), "Real Mac"). This pass repeats them on the merged tree (macOS work plus the Linux and Windows delete release, 2026-11-02), and adds what has never been tested on real hardware: Full Disk Access, iCloud placeholder files, a real external drive, other terminal apps, and the binary that CI actually builds for release.
 
 Since 2026-11-07 the macOS build can permanently delete, on APFS and only after you confirm. Step 8b is the only step that deletes, and only inside a throwaway `HOME`. Never press `d` in the other steps. Scanning reads names, sizes and times, never file contents. Use a private state folder for every experiment (`--state-dir`, below) so your normal omg data is not touched.
 
