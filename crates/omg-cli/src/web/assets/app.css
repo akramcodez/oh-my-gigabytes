@@ -178,7 +178,12 @@ footer { min-height: 48px; justify-content: space-between; border-top: 1px solid
 .keys { gap: 16px; white-space: pre; }
 #help { border-radius: 50%; width: 24px; height: 24px; border: 1px solid var(--edge); }
 #scanning { min-height: 42px; background: var(--surface); border-bottom: 1px solid var(--rule); gap: 10px; font-size: 13px; }
-#scan-rate { min-width: 9ch; text-align: right; }
+#scan-word { min-width: 5em; }
+#scan-count { min-width: 10ch; text-align: right; }
+#scan-rate { min-width: 11ch; text-align: right; }
+#scan-pct { min-width: 4.6ch; text-align: right; }
+#scan-time { min-width: 4.6ch; text-align: right; }
+#scan-stop:disabled { visibility: hidden; }
 #progress { --position: 0; position: relative; flex: 1; height: 40px; overflow: hidden; }
 #progress::before, #progress-fill, #runner { position: absolute; inset: auto 15px 3px; height: 4px; border-radius: 3px; }
 #progress::before { content: ""; background: var(--rule); }
@@ -206,6 +211,7 @@ footer { min-height: 48px; justify-content: space-between; border-top: 1px solid
     animation: stride-step var(--cycle) linear infinite;
   }
   #progress[data-pace] .stride::after { animation-delay: calc(var(--cycle) / -2); }
+  #progress.finished .eyes { animation: mascot-glance .9s ease-in-out; }
 }
 @keyframes stride-bob {
   0%, 50%, 100% { transform: rotate(var(--lean)); }
@@ -428,7 +434,24 @@ button.summary-row:not(.selected)::before {
   font-size: 13px;
 }
 .toasts { position: fixed; bottom: 64px; right: var(--pad); width: min(420px, 90vw); pointer-events: none; z-index: 5; }
-.toast { color: var(--ink); background: var(--paper); padding: 12px 16px; margin-top: 8px; border-radius: 10px; border: 1px solid var(--rule); box-shadow: var(--shadow); overflow-wrap: anywhere; transition: opacity .2s; }
+.toast { color: var(--ink); background: var(--paper); padding: 12px 16px; border-radius: 10px; border: 1px solid var(--rule); box-shadow: var(--shadow); overflow-wrap: anywhere; transition: opacity .2s; }
+.toast + .toast { margin-top: 8px; }
+.toast-peek { position: absolute; bottom: 100%; right: 12px; padding: 6px 8px 0; overflow: hidden; }
+.toast + .toast .toast-peek { display: none; }
+.toast-peek .scan-logo { display: block; width: 36px; height: 36px; margin: 0; transform: translateY(3px) rotate(-4deg); transition: transform .35s ease-in; }
+.toast-peek.leaving .scan-logo { transform: translateY(120%); }
+@media (prefers-reduced-motion: no-preference) {
+  .toast-peek .scan-logo { animation: toast-peek .55s ease-out; }
+  .toast-peek .eyes { animation: mascot-glance 1.9s ease-in-out; }
+}
+@keyframes toast-peek {
+  from { transform: translateY(120%); }
+  75% { transform: translateY(0) rotate(-6deg); }
+}
+@keyframes mascot-glance {
+  28%, 76% { transform: none; }
+  40%, 66% { transform: translate(-3px, -5px); }
+}
 .toast.error { color: var(--danger); }
 .toast.out { opacity: 0; }
 dialog details { margin-top: 8px; }

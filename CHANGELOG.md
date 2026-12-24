@@ -4,6 +4,7 @@ Notable changes to OMG (Oh My Gigabytes). Every release is a development preview
 
 ## 0.4.1 (unreleased)
 
+- **Web notifications.** The OMG logo peeks over the right edge of the top notification. The scan bar pauses before closing and labels partial scans separately.
 - **Web navigation.** Click anywhere on a folder row to open it. Shift-click to inspect it. Hover and selection now look distinct, and the local server responds to incoming requests without a fixed polling delay.
 - **OMG Trash.** Scans leave sensitive application data and protected items in Findings for review. Web and terminal bulk reviews now handle eligible items consistently with individual review. Protected files still require separate review where supported.
 
