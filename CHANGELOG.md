@@ -2,7 +2,12 @@
 
 Notable changes to OMG (Oh My Gigabytes). Every release is a development preview; full notes are on the [releases page](https://github.com/akramcodez/oh-my-gigabytes/releases).
 
-## 0.4.0 (unreleased)
+## 0.4.1 (unreleased)
+
+- **Web navigation.** Click anywhere on a folder row to open it. Shift-click to inspect it. Hover and selection now look distinct, and the local server responds to incoming requests without a fixed polling delay.
+- **OMG Trash.** Scans leave sensitive application data and protected items in Findings for review. Web and terminal bulk reviews now handle eligible items consistently with individual review. Protected files still require separate review where supported.
+
+## 0.4.0 (2026-12-23)
 
 - **WSL browser launch.** `omg web` opens the Windows browser by default on WSL and falls back to `xdg-open` if Windows interop fails.
 - **Web mode.** Run `omg web` for a full-window view of disk usage. Choose Folder ruler, Block map or Folder columns in Options. Overview and Browse now share folder rows and protection indicators.
