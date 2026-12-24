@@ -2,7 +2,7 @@
 
 Notable changes to OMG (Oh My Gigabytes). Every release is a development preview; full notes are on the [releases page](https://github.com/akramcodez/oh-my-gigabytes/releases).
 
-## 0.4.1 (unreleased)
+## 0.4.1 (2026-12-24)
 
 - **Web notifications.** The OMG logo peeks over the right edge of the top notification. The scan bar pauses before closing and labels partial scans separately.
 - **Web navigation.** Click anywhere on a folder row to open it. Shift-click to inspect it. Hover and selection now look distinct, and the local server responds to incoming requests without a fixed polling delay.

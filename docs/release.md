@@ -1,6 +1,6 @@
 # Development distribution, authenticity and installation
 
-The latest published version is `0.4.0`. The candidate for the next development preview is `0.4.1`. See [Current state](#current-state) for the published packages and verification results. Every release is a development preview for Linux, Windows and macOS whose binaries include permanent delete, declared `development-unqualified` (macOS since the owner's decision of 2026-11-07, APFS only). See [Releasing a version](#releasing-a-version) and [Not passed yet](#not-passed-yet). The analysis-only variant (`--no-default-features`, delete compiled out) is still built and tested in CI. OS Trash is not implemented.
+The latest published version is `0.4.1`. See [Current state](#current-state) for the published packages and verification results. Every release is a development preview for Linux, Windows and macOS whose binaries include permanent delete, declared `development-unqualified` (macOS since the owner's decision of 2026-11-07, APFS only). See [Releasing a version](#releasing-a-version) and [Not passed yet](#not-passed-yet). The analysis-only variant (`--no-default-features`, delete compiled out) is still built and tested in CI. OS Trash is not implemented.
 
 ## What exists
 
@@ -129,7 +129,9 @@ A user verifies a manual download with `sha256sum -c SHA256SUMS` in the download
 
 ## Current state
 
-Published: `0.4.0` (npm `latest` and [GitHub Release `v0.4.0`](https://github.com/akramcodez/oh-my-gigabytes/releases/tag/v0.4.0), 2026-12-23), `0.3.0` (2026-12-15), `0.2.1` (2026-11-29), `0.2.0` (2026-11-27), `0.1.0` (2026-11-21), `0.1.0-beta.2` (npm `beta`) and `0.1.0-beta.1`. `0.3.0` declares `cleanup: development-unqualified`. It adds `omg web`, the update option, adding every finding that is not protected to OMG Trash, and deleting one folder with the key or database files inside after a second confirmation (`CHANGELOG.md`).
+[OMG 0.4.1](https://github.com/akramcodez/oh-my-gigabytes/releases/tag/v0.4.1) was published on 2026-12-24 from `e7136c7`. All five npm packages use the `latest` tag for this version. The [release checks](evidence.md#041-signed-release-2026-12-24) cover the signed packages, upgrades from 0.4.0 and a fresh npm installation. Permanent deletion remains `development-unqualified`.
+
+Earlier releases include [0.4.0](https://github.com/akramcodez/oh-my-gigabytes/releases/tag/v0.4.0) (2026-12-23), `0.3.0` (2026-12-15), `0.2.1` (2026-11-29), `0.2.0` (2026-11-27), `0.1.0` (2026-11-21), `0.1.0-beta.2` (npm `beta`) and `0.1.0-beta.1`.
 
 `0.3.0` was built by `Release build` run 49215568536 on `ed2b00f` and signed with the production key, fingerprint (`KEY-FINGERPRINT.txt`) `01deacfe588025e045419b57c4f39abd9f151294c8310e0a0dd28a18c9d9adc0`, unchanged since `0.1.0`. The dependency updates merged after that commit (ctrlc, getrandom, rusqlite) are not in it. Checks:
 - Mac: the signed package installed and run, with refusals, deletes in a throwaway home, a tampered binary and a home scan ([macos-evidence.md](macos-evidence.md)).
@@ -144,11 +146,11 @@ Known issue: `.dmg` files stay protected as disk images, so old installers in th
 
 ## Not passed yet
 
-Permanent deletion remains `development-unqualified` on every platform. The [0.4.0 checks](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51256774635) used debug binaries. The [release build](https://github.com/akramcodez/oh-my-gigabytes/actions/runs/51259552250) also used `9049865`, before the later Web changes. Repeat the build, signed installation and upgrade checks on the final commit.
+Permanent deletion remains `development-unqualified` on every platform. The [signed 0.4.1 results](evidence.md#041-signed-release-2026-12-24) cover hosted runners and one local Apple silicon Mac.
 
 - [Linux](linux-qualification.md) requires signed tests on native ext4, Btrfs and tmpfs, including ARM64 coverage. Check kernel 5.6 and confirm XFS allows scanning but refuses deletion. WSL2 and hosted tests cover only part of this matrix.
 - [Windows](windows-evidence.md) needs signed Windows 11 x64 NTFS tests with symlink privileges, junctions and cloud placeholders. Windows on Arm remains experimental and skips deletion qualification.
-- [macOS](macos-evidence.md) needs the signed Apple silicon APFS run and the [hands-on checks](mac-final-check.md), including iCloud placeholders, an external drive and a real terminal app.
+- [macOS](macos-evidence.md) still needs the [hands-on checks](mac-final-check.md), including iCloud placeholders, an external drive and a real terminal app.
 
 For [issue #110](https://github.com/akramcodez/oh-my-gigabytes/issues/110), record the commit, package digest, OS, architecture, filesystem and skipped cases for each environment. In disposable homes verify Web and TUI cancellation, confirmation and rescan, including saved entries, changed or protected files, links, interruption and auto-delete holds. Keep unsupported combinations explicit. Before changing the designation, reconcile the support table, security policy, site, release notes, `omg doctor`, manifest and launcher validation. Check that older signed releases still work.
 
