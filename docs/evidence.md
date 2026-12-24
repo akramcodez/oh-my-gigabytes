@@ -2,6 +2,10 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Web toast and scan animations (0.4.1)
+
+On macOS 27.2.1 arm64 with Rust 1.95.0, `node --check crates/omg-cli/src/web/assets/app.js` and `cargo test --locked -p omg-cli` passed (58 unit and 11 integration tests). These checks do not verify motion in a browser. Cross-platform checks and signed release tests remain pending.
+
 ## 0.4.1 candidate
 
 Based on `caf2696` after [all 13 PR checks](https://github.com/akramcodez/oh-my-gigabytes/pull/115/checks) passed. On macOS 27.2.1 arm64 with Node 22.23.4, `cargo fmt --all -- --check` and `cargo build --offline -p omg-cli --locked` passed. `target/debug/omg --version` reported `omg 0.4.1`. `cargo test --offline -p omg-cli --locked` passed 69 tests. With the build directory linked at `target`, `node --test packages/oh-my-gigabytes/test/release.test.js` passed 24 tests including the native offline installation. One test requires Linux x64. Candidate CI, release artifacts, production signing and signed release smoke tests remain pending.

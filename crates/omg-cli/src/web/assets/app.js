@@ -40,12 +40,17 @@ function ago(seconds) {
 }
 
 function toast(text, error) {
+  const stack = $("toasts");
   const el = h("div", { class: error ? "toast error" : "toast", role: error ? "alert" : null }, text);
-  $("toasts").append(el);
+  const duration = error ? 8000 : 4500;
+  const peek = h("span", { class: "toast-peek", "aria-hidden": true }, scanLogo.cloneNode(true));
+  el.prepend(peek);
+  stack.append(el);
+  setTimeout(() => peek.classList.add("leaving"), duration - 360);
   setTimeout(() => {
     el.classList.add("out");
     setTimeout(() => el.remove(), 260);
-  }, error ? 8000 : 4500);
+  }, duration);
 }
 
 class Gone extends Error {}
@@ -1102,9 +1107,13 @@ function clock(seconds) {
   return `${m}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 }
 
+function scanFinished(job) {
+  return job.state === "complete" || job.state === "partial";
+}
+
 function scanStep(previous, job, now) {
   const from = previous?.position ?? 0;
-  if (job.state === "complete") {
+  if (scanFinished(job)) {
     const run = job.seconds < 2 || previous?.pace === "run";
     const travel = Math.max(run ? 200 : 400, Math.round((1 - from) * (run ? 1000 : 1500)));
     return { position: 1, pace: run ? "run" : "walk", travel };
@@ -1131,14 +1140,15 @@ function scanStep(previous, job, now) {
 
 function showScan(step, job) {
   const bar = $("progress");
-  const done = job.state === "complete";
-  const phase = done ? "Scanned" : job.finishing ? "Finishing" : "Scanning";
+  const done = scanFinished(job);
+  const phase = job.state === "partial" ? "Partial" : done ? "Scanned" : job.finishing ? "Finishing" : "Scanning";
   if ($("scan-word").textContent !== phase) $("scan-word").textContent = phase;
   $("scan-count").textContent = job.progress.toLocaleString();
   $("scan-time").textContent = clock(job.seconds);
   $("scan-rate").textContent = job.seconds ? Math.round(job.progress / job.seconds).toLocaleString() + "/s" : "";
-  $("scan-pct").textContent = done || step.unknown ? "" : Math.round(step.position * 100) + "%";
-  $("scan-stop").hidden = done;
+  $("scan-pct").textContent = step.unknown || job.state === "partial" ? "" : Math.round(step.position * 100) + "%";
+  $("scan-stop").disabled = done;
+  bar.classList.remove("finished");
   bar.classList.toggle("unknown", !!step.unknown);
   bar.classList.toggle("returning", !!step.returning);
   if (step.pace) bar.dataset.pace = step.pace;
@@ -1147,24 +1157,35 @@ function showScan(step, job) {
   bar.style.setProperty("--position", step.unknown && reduced.matches ? .5 : step.position);
 }
 
-let scanDismiss;
+let scanDismiss, scanExit;
+function dismissScan() {
+  const strip = $("scanning");
+  scanExit = animate(strip, [
+    { marginBottom: "0px", clipPath: "inset(0 0 0 0)" },
+    { marginBottom: -strip.getBoundingClientRect().height + "px", clipPath: "inset(0 0 100% 0)" },
+  ], 240);
+  if (scanExit) scanExit.onfinish = () => { strip.hidden = true; };
+  else strip.hidden = true;
+}
+
 async function poll() {
   if (state.polling) return;
   state.polling = true;
   clearTimeout(scanDismiss);
+  scanExit?.cancel();
   $("scan").disabled = true;
   showScan({ position: 0, travel: 0, unknown: true }, { progress: 0, seconds: 0 });
   $("scanning").hidden = false;
-  let step, linger = 0;
+  let step, travel = 0;
   try {
     for (;;) {
       const job = await api("/api/scan");
       if (!job.running) {
         if (job.message) toast(job.message);
-        if (job.state === "complete" && !reduced.matches) {
+        if (scanFinished(job) && !reduced.matches) {
           step = scanStep(step, job, performance.now());
           showScan(step, job);
-          linger = step.travel + 120;
+          travel = step.travel;
         }
         break;
       }
@@ -1175,8 +1196,13 @@ async function poll() {
   } catch (error) {
     if (!(error instanceof Gone)) toast(error.message, true);
   } finally {
-    if (linger) scanDismiss = setTimeout(() => { $("scanning").hidden = true; }, linger);
-    else $("scanning").hidden = true;
+    if (travel) {
+      scanDismiss = setTimeout(() => {
+        delete $("progress").dataset.pace;
+        $("progress").classList.add("finished");
+        scanDismiss = setTimeout(dismissScan, 900);
+      }, travel);
+    } else dismissScan();
     state.polling = false;
     $("scan").disabled = false;
     await refresh();
@@ -1240,7 +1266,8 @@ window.addEventListener("storage", applyTheme);
 window.addEventListener("pageshow", (event) => { if (event.persisted) applyTheme(); });
 applyTheme();
 $("scan").prepend(icon("scan"));
-$("runner").firstElementChild.append(document.querySelector(".scan-logo").cloneNode(true));
+const scanLogo = document.querySelector("footer .scan-logo");
+$("runner").firstElementChild.append(scanLogo.cloneNode(true));
 $("options").append(icon("options"));
 $("theme").addEventListener("click", () => {
   const dark = theme() === "dark" || (theme() === "auto" && systemDark.matches);
