@@ -333,7 +333,7 @@ export default function Terminal() {
     e.preventDefault();
     const line = draft;
     if (!sim.pending && /^omg\s+web$/.test(line.trim())) {
-      window.open("/playground/web.html", "_blank", "noopener,noreferrer");
+      window.open("/playground/web", "_blank", "noopener,noreferrer");
     }
     if (line.trim()) history.current.push(line);
     historyAt.current = history.current.length;
@@ -378,7 +378,7 @@ export default function Terminal() {
             </button>
           ))}
         </div>
-        <a className="web-playground" href="/playground/web.html" target="_blank" rel="noopener noreferrer"
+        <a className="web-playground" href="/playground/web" target="_blank" rel="noopener noreferrer"
           aria-label="Open OMG Web playground in a new tab">
           Web<span> playground</span>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">

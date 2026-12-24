@@ -7,6 +7,12 @@ const config: NextConfig = {
   agentRules: false,
   reactStrictMode: true,
   experimental: { agentUpgrade: "security" },
+  async redirects() {
+    return [{ source: "/playground/web.html", destination: "/playground/web", permanent: true }];
+  },
+  async rewrites() {
+    return [{ source: "/playground/web", destination: "/playground/web.html" }];
+  },
   async headers() {
     return [
       {

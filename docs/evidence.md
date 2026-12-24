@@ -2,6 +2,10 @@
 
 What was verified for behaviour that is not specific to one platform. Platform pages: [Linux](linux-qualification.md), [macOS](macos-evidence.md), [Windows](windows-evidence.md). The earlier phase, planning and research pages were removed to keep the repository small; they are in Git history at `970809b`.
 
+## Web playground URL (2026-12-24)
+
+On macOS 27.2.1 arm64 with Node 22.23.4, from `website/`, `node --test scripts/playground.test.mjs` passed both tests. `npm run lint`, `npm run typecheck` and `NEXT_TELEMETRY_DISABLED=1 npm run build` passed. Against `node_modules/.bin/next start -H 127.0.0.1 -p 43841`, `curl -sSI http://127.0.0.1:43841/playground/web` returned 200 with HTML. `curl -sSI 'http://127.0.0.1:43841/playground/web.html?from=share'` returned 308 to `/playground/web?from=share`. The homepage and docs linked to the clean path. The script, stylesheet and both theme icons returned 200. Browser navigation with an existing fragment was not tested.
+
 ## 0.4.1 signed release (2026-12-24)
 
 The [public release](https://github.com/akramcodez/oh-my-gigabytes/releases/tag/v0.4.1) points to `e7136c7`. From the local release folder, `node registry.cjs` (a session-only script) checked that all five npm packages had `latest` set to 0.4.1 and compared each downloaded tarball byte for byte with the signed release files. All five matched. On macOS arm64, `npm install -g --prefix "$PWD/npm-check" --ignore-scripts --prefer-online oh-my-gigabytes@latest` installed two packages. `npm-check/bin/omg --version` printed `omg 0.4.1` and `npm-check/bin/omg --state-dir "$PWD/state" doctor` reported `development-unqualified`.

@@ -47,7 +47,7 @@ omg web
 
 Start in **Overview** to see free space, your largest folders and what grew since the last scan. Select a category such as **build artifacts** to review the files behind its total.
 
-[Try Web mode with sample data](https://www.oh-my-gigabytes.com/playground/web.html#overview) · [Web mode guide](https://www.oh-my-gigabytes.com/docs#web-mode)
+[Try Web mode with sample data](https://www.oh-my-gigabytes.com/playground/web#overview) · [Web mode guide](https://www.oh-my-gigabytes.com/docs#web-mode)
 
 <img src="https://raw.githubusercontent.com/akramcodez/oh-my-gigabytes/8cebacd2c8fc85f28f0fe7d5d009f7a926eaa146/.github/web-light.jpg" alt="OMG Web Overview in Light mode showing disk usage, largest items, findings by category, growth and OMG Trash" width="100%">
 

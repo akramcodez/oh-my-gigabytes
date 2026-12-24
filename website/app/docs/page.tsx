@@ -507,7 +507,7 @@ export default function Docs() {
             Adding an item to <strong>OMG Trash</strong> saves it for review. It stays on disk.
           </p>
           <p>
-            <a href="/playground/web.html">Try Web mode with sample data</a> or see the <a href="#cmd-web">launch options</a>.
+            <a href="/playground/web">Try Web mode with sample data</a> or see the <a href="#cmd-web">launch options</a>.
           </p>
         </section>
 
