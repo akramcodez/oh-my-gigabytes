@@ -1486,7 +1486,7 @@ function overview(sim: Sim, w: number): Line[] {
     s(`● ${n("protected")} protected`, "danger"),
     s(`   ≈ ${bytes(explained)} explained`, "dim"),
   ]);
-  const waiting = sim.trash.reduce((x, p) => x + sizeOf(sim, p), 0);
+  const waiting = distinctRoots(sim.trash).reduce((x, p) => x + sizeOf(sim, p), 0);
   const freed = sim.freed > 0 ? ` · ≈ ${bytes(sim.freed)} freed so far` : "";
   out.push([s("  OMG Trash  ", "bold"), s(`${sim.trash.length} item(s) · ≈ ${bytes(waiting)} waiting for your decision${freed}`, "dim")]);
   out.push([s("  Growth     ", "bold"), s("+6.84 GiB indexed in this scope over 30 days", "warn")]);
@@ -1572,7 +1572,7 @@ function findingsView(sim: Sim, w: number, h: number): Line[] {
 }
 
 function trashView(sim: Sim, w: number, h: number): Line[] {
-  const total = sim.trash.reduce((n, p) => n + sizeOf(sim, p), 0);
+  const total = distinctRoots(sim.trash).reduce((n, p) => n + sizeOf(sim, p), 0);
   const out: Line[] = [
     [s(`  ${sim.trash.length} item(s) · ≈ ${bytes(total)}`, "bold"), s("   saved paths only; nothing has been moved or deleted", "dim")],
   ];

@@ -60,7 +60,7 @@ function summary() {
       source: sim.auto.includes(path) ? "auto" : "user", hold: sim.held.includes(path),
       standing: auto.on ? standingText(sim, path) : "",
     })),
-    marked_size: total(sim.trash), auto_trash: sim.autoTrash, web_layout: layout,
+    marked_size: total(distinctRoots(sim.trash)), auto_trash: sim.autoTrash, web_layout: layout,
     auto: { ...auto, period: periodName(auto.days), plugged_in_only: auto.plugged, next: auto.on ? nextLine(sim) : "" },
     deleted_days: 20,
     deleted: sim.log.map(item => {
