@@ -28,6 +28,17 @@ test("scan flags, pagination and terminal navigation", async () => {
   assert.equal(key(child, "Escape").dir, "~");
 });
 
+test("ancestor file counts follow removals even after clearing history", async () => {
+  const { initial, node, remove } = await load("lib/sim.ts");
+  const start = initial();
+  const game = "~/code/game";
+  const target = game + "/target";
+  const after = remove(start, [target]);
+  assert.equal(node(after, game).files, node(start, game).files - node(start, target).files);
+  const end = remove({ ...after, log: [] }, [game]);
+  assert.equal(node(end, "~/code").files, node(start, "~/code").files - node(start, game).files);
+});
+
 test("Web uses sample files, refuses protected items and confirms a plan only once", async () => {
   const { fetch } = await load("lib/web-demo.ts");
   const api = async (route, body) => {

@@ -45,7 +45,7 @@ export type Sim = {
   dismissed: string[];
   freed: number;
   log: Logged[];
-  deleted: Logged[];
+  deleted: (Logged & { files: number })[];
   menu: Menu | null;
   message: string;
   theme: Theme;
@@ -385,7 +385,8 @@ function node(sim: Sim, path: string): Node | undefined {
   const n = TREE[path];
   if (!n || !alive(sim, path)) return undefined;
   const lost = sim.deleted.reduce((sum, d) => (d.path.startsWith(path + "/") ? sum + d.size : sum), 0);
-  return { ...n, size: Math.max(0, n.size - lost) };
+  const removedFiles = sim.deleted.reduce((sum, d) => d.path.startsWith(path + "/") ? sum + d.files : sum, 0);
+  return { ...n, size: Math.max(0, n.size - lost), files: Math.max(0, n.files - removedFiles) };
 }
 const children = (sim: Sim, dir: string) =>
   Object.keys(TREE)
@@ -502,7 +503,10 @@ function planNow(sim: Sim, paths: string[]): Sim {
 }
 
 function recordRemoval(sim: Sim, paths: string[], source?: "auto"): [Sim, number] {
-  const items = paths.map(path => ({ path, size: sizeOf(sim, path), source }));
+  const items = paths.map(path => {
+    const item = node(sim, path);
+    return { path, size: item?.size ?? 0, files: item?.files ?? 0, source };
+  });
   const total = items.reduce((n, item) => n + item.size, 0);
   const next = { ...sim, deleted: [...items, ...sim.deleted], log: [...items, ...sim.log], freed: sim.freed + total };
   const remains = (path: string) => alive(next, path);
